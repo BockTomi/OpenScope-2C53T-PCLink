@@ -62,6 +62,7 @@ Az **OpenScope-2C53T PC-Link Cockpit** pont ezeket teszi bele. Egyetlen USB-C k�
 - **Mindig látható Multiméter kártya:** Nagy, messziről is olvasható számok, `HOLD` / `REL` / `RST`, élő mini trendgrafikon és 1 kattintásos teljes képernyős nézet.
 - **5 szoftveres protokoll-dekóder:** **CAN 2.0A/B** (125k–1M bit-destuffing + CRC-15), **LIN 1.3/2.x**, **UART**, **I2C** és **SPI**.
 - **Szinkron felvétel & visszajátszás:** Rögzíti a szkóp + DMM adatokat lemezre, idővonalon visszatekerhető, és exportálható **CSV / NPZ / PNG** formátumba.
+- **1 kattintásos WiFi / LAN megosztás (`📶 WiFi`):** Bármikor ki-be kapcsolható közvetlenül a felső sávból, ha telefonról vagy tabletről is néznéd/vezérelnéd azonos WiFi-n (a megjelenő `http://192.168.x.x:8765` címre kattintva vágólapra másolja). Kikapcsoláskor a hálózati port azonnal bezáródik.
 - **Műszer nélkül is kipróbálható:** Indítsd `--demo` kapcsolóval, és minden nézetet rögtön végigkattinthatsz.
 
 ---

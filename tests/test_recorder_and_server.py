@@ -118,3 +118,19 @@ def test_fastapi_server_demo_rest_and_websocket(tmp_path: Path) -> None:
                     saw_update = True
                     break
             assert saw_update
+
+        # Live WiFi / LAN toggle ON -> verify URL -> toggle OFF cleanly
+        r_lan0 = client.get("/api/lan/status")
+        assert r_lan0.status_code == 200
+        assert r_lan0.json()["enabled"] is False
+        assert r_lan0.json()["can_toggle"] is True
+
+        r_lan_on = client.post("/api/lan/toggle", json={"enabled": True})
+        assert r_lan_on.status_code == 200
+        assert r_lan_on.json()["enabled"] is True
+        assert r_lan_on.json()["lan_url"] is not None
+
+        r_lan_off = client.post("/api/lan/toggle", json={"enabled": False})
+        assert r_lan_off.status_code == 200
+        assert r_lan_off.json()["enabled"] is False
+        assert r_lan_off.json()["lan_url"] is None

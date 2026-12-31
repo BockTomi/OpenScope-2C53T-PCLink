@@ -62,6 +62,7 @@ Still, on a real workbench you quickly miss a few things that desktop instrument
 - **Always-Visible Multimeter Card:** Big readable digits, `HOLD` / `REL` / `RST`, live mini trend graph, and a 1-click fullscreen view.
 - **5 Software Protocol Decoders:** **CAN 2.0A/B** (125k–1M with bit-destuffing & CRC-15), **LIN 1.3/2.x**, **UART**, **I2C**, and **SPI**.
 - **Session Recording & Offline Replay:** Record synchronized oscilloscope frames and multimeter readings to disk, scrub through the timeline later, or export to **CSV / NPZ / PNG**.
+- **1-Click WiFi / LAN Sharing (`📶 WiFi`):** Toggle network sharing directly from the top bar whenever you want to view or control the instrument from a phone or tablet on the same WiFi (click the displayed `http://192.168.x.x:8765` pill to copy). When turned off, the LAN port is closed immediately.
 - **Try without hardware:** Run with `--demo` to explore every screen right away.
 
 ---

@@ -7,14 +7,19 @@ import json
 import os
 import socket
 import sys
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import uvicorn
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -119,6 +124,129 @@ class ProbeCalZero(BaseModel):
     channel: int | None = None
 
 
+class LanToggle(BaseModel):
+    enabled: bool
+
+
+_LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "localhost", "testclient"})
+
+
+def _is_local_host(host: str | None) -> bool:
+    return (host or "") in _LOCAL_HOSTS
+
+
+class LanShareManager:
+    """Dynamically opens/closes a secondary LAN Uvicorn listener without restarting."""
+
+    def __init__(self, app: FastAPI, listen_port: int, cli_bound_all: bool) -> None:
+        self._app = app
+        self._listen_port = listen_port
+        self._cli_bound_all = cli_bound_all
+        self._lock = asyncio.Lock()
+        self._server: uvicorn.Server | None = None
+        self._task: asyncio.Task[None] | None = None
+        self.enabled: bool = cli_bound_all
+        self.lan_ip: str = _local_lan_ip()
+        self.bound_port: int = listen_port
+        self.last_error: str | None = None
+
+    def status(self, is_local: bool = True) -> dict[str, Any]:
+        ip = _local_lan_ip() if not self.enabled else self.lan_ip
+        url = f"http://{ip}:{self.bound_port}" if self.enabled else None
+        return {
+            "enabled": self.enabled,
+            "lan_url": url,
+            "lan_ip": ip,
+            "port": self.bound_port,
+            "can_toggle": is_local,
+            "error": self.last_error,
+        }
+
+    async def _spawn_server(self, host: str, port: int) -> tuple[uvicorn.Server, asyncio.Task[None]]:
+        cfg = uvicorn.Config(
+            self._app,
+            host=host,
+            port=port,
+            lifespan="off",
+            log_level="warning",
+            access_log=False,
+        )
+        srv = uvicorn.Server(cfg)
+        srv.install_signal_handlers = lambda: None  # type: ignore[method-assign]
+        task: asyncio.Task[None] = asyncio.create_task(srv.serve())
+        for _ in range(40):
+            if srv.started:
+                return srv, task
+            if task.done():
+                exc = task.exception() if not task.cancelled() else None
+                raise OSError(str(exc or f"Failed to bind {host}:{port}"))
+            await asyncio.sleep(0.05)
+        if not srv.started:
+            srv.should_exit = True
+            task.cancel()
+            raise OSError(f"Timed out binding {host}:{port}")
+        return srv, task
+
+    async def set_enabled(self, enabled: bool) -> dict[str, Any]:
+        async with self._lock:
+            self.last_error = None
+            if enabled:
+                self.lan_ip = _local_lan_ip()
+                if self._cli_bound_all:
+                    self.bound_port = self._listen_port
+                    self.enabled = True
+                    return self.status(True)
+                if self._server is not None and self._task is not None and not self._task.done():
+                    self.enabled = True
+                    return self.status(True)
+
+                # Prefer binding directly to detected LAN IP on the exact same port
+                # (127.0.0.1:port and <lan_ip>:port coexist cleanly on Linux/macOS/Windows)
+                candidates: list[tuple[str, int]] = []
+                if self.lan_ip and self.lan_ip != "127.0.0.1":
+                    candidates.append((self.lan_ip, self._listen_port))
+                candidates.append(("0.0.0.0", self._listen_port + 1))
+
+                last_err: str | None = None
+                for host, port in candidates:
+                    try:
+                        srv, task = await self._spawn_server(host, port)
+                        self._server = srv
+                        self._task = task
+                        self.bound_port = port
+                        self.enabled = True
+                        return self.status(True)
+                    except OSError as exc:
+                        last_err = str(exc)
+
+                self.enabled = False
+                self.last_error = last_err or "Could not open LAN port"
+                return self.status(True)
+
+            # Disable LAN sharing and close secondary listening socket immediately
+            self.enabled = False
+            await self._stop_secondary()
+            return self.status(True)
+
+    async def _stop_secondary(self) -> None:
+        srv = self._server
+        task = self._task
+        self._server = None
+        self._task = None
+        if srv is not None:
+            srv.should_exit = True
+        if task is not None and not task.done():
+            try:
+                await asyncio.wait_for(task, timeout=3.0)
+            except (TimeoutError, asyncio.CancelledError, OSError, RuntimeError):
+                task.cancel()
+
+    async def stop(self) -> None:
+        async with self._lock:
+            self.enabled = False
+            await self._stop_secondary()
+
+
 def _local_lan_ip() -> str:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -169,13 +297,23 @@ def create_app(
         try:
             yield
         finally:
+            await lan_manager.stop()
             hub.stop()
 
     app = FastAPI(title="OpenScope-2C53T PC-Link Cockpit", version="0.3.0", lifespan=lifespan)
+    lan_manager = LanShareManager(app=app, listen_port=listen_port, cli_bound_all=lan_enabled)
     app.state.hub = hub
     app.state.recorder = recorder
     app.state.amp_bench = amp_bench
     app.state.probe_cal = probe_cal
+    app.state.lan_manager = lan_manager
+
+    @app.middleware("http")
+    async def lan_access_guard(request: Request, call_next):
+        client_host = request.client.host if request.client else None
+        if not _is_local_host(client_host) and not lan_manager.enabled:
+            return JSONResponse({"detail": "WiFi / LAN sharing is disabled"}, status_code=403)
+        return await call_next(request)
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -184,9 +322,11 @@ def create_app(
         return FileResponse(STATIC_DIR / "index.html")
 
     @app.get("/api/meta")
-    async def api_meta() -> dict[str, Any]:
+    async def api_meta(request: Request) -> dict[str, Any]:
+        is_local = _is_local_host(request.client.host if request.client else None)
+        lst = lan_manager.status(is_local=is_local)
         return {
-            "version": "0.2.0",
+            "version": "0.3.0",
             "meter_submodes": METER_SUBMODE_NAMES,
             "siggen_waves": SIGGEN_WAVE_NAMES,
             "acq_modes": ACQ_MODE_NAMES,
@@ -194,9 +334,31 @@ def create_app(
             "trig_states": TRIG_STATE_NAMES,
             "vdiv_labels": VDIV_LABELS,
             "timebase_labels": TIMEBASE_LABELS,
-            "lan_enabled": lan_enabled,
-            "lan_url": f"http://{_local_lan_ip()}:{listen_port}" if lan_enabled else None,
+            "lan_enabled": lst["enabled"],
+            "lan_url": lst["lan_url"],
+            "lan_can_toggle": lst["can_toggle"],
         }
+
+    @app.get("/api/lan/status")
+    async def api_lan_status(request: Request) -> dict[str, Any]:
+        is_local = _is_local_host(request.client.host if request.client else None)
+        return lan_manager.status(is_local=is_local)
+
+    @app.post("/api/lan/toggle")
+    async def api_lan_toggle(body: LanToggle, request: Request) -> dict[str, Any]:
+        client_host = request.client.host if request.client else None
+        if not _is_local_host(client_host):
+            raise HTTPException(status_code=403, detail="WiFi / LAN sharing can only be toggled from the host PC")
+        st = await lan_manager.set_enabled(body.enabled)
+        if not st["enabled"]:
+            for remote_ws in list(ws_clients):
+                rhost = remote_ws.client.host if remote_ws.client else None
+                if not _is_local_host(rhost):
+                    with suppress(WebSocketDisconnect, RuntimeError, OSError):
+                        await remote_ws.close(code=1008)
+                    ws_clients.discard(remote_ws)
+        broadcast({"type": "lan", "lan": st})
+        return st
 
     @app.get("/api/snapshot")
     async def api_snapshot() -> dict[str, Any]:
@@ -453,6 +615,10 @@ def create_app(
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
+        client_host = ws.client.host if ws.client else None
+        if not _is_local_host(client_host) and not lan_manager.enabled:
+            await ws.close(code=1008)
+            return
         await ws.accept()
         ws_clients.add(ws)
         try:

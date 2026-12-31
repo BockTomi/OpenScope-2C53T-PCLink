@@ -5,6 +5,8 @@
   let latestScope = null;
   let meta = null;
   let demoMode = false;
+  let lanEnabled = false;
+  let lanUrl = null;
   let recording = false;
   let replaySession = null;
   let replayTimer = null;
@@ -86,6 +88,27 @@
     wsSend({ cmd: "dsp", patch });
   }
 
+  function updateLanUi(enabled, url, canToggle = true) {
+    lanEnabled = !!enabled;
+    lanUrl = url || null;
+    const btn = $("btn-wifi");
+    const badge = $("lan-badge");
+    if (btn) {
+      btn.classList.toggle("hidden", !canToggle);
+      btn.classList.toggle("active-toggle", lanEnabled);
+      btn.textContent = lanEnabled ? "📶 WiFi ON" : "📶 WiFi";
+    }
+    if (badge) {
+      if (lanEnabled && lanUrl) {
+        badge.textContent = `📶 ${lanUrl}`;
+        badge.dataset.url = lanUrl;
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+    }
+  }
+
   function populateSelects(m) {
     const fill = (el, items) => {
       el.innerHTML = items.map((label, i) => `<option value="${i}">${label}</option>`).join("");
@@ -102,11 +125,7 @@
       .map((label, i) => (i < 4 ? "" : `<option value="${i}">${label}</option>`))
       .join("");
 
-    if (m.lan_enabled && m.lan_url) {
-      const lb = $("lan-badge");
-      lb.textContent = m.lan_url;
-      lb.classList.remove("hidden");
-    }
+    updateLanUi(m.lan_enabled, m.lan_url, m.lan_can_toggle !== false);
   }
 
   function syncStateUi(incomingSt, status) {
@@ -272,6 +291,8 @@
       if (msg.recorder) updateRecorderUi(msg.recorder);
     } else if (msg.type === "recorder") {
       updateRecorderUi(msg.recorder);
+    } else if (msg.type === "lan" && msg.lan) {
+      updateLanUi(msg.lan.enabled, msg.lan.lan_url, $("btn-wifi") && !$("btn-wifi").classList.contains("hidden"));
     }
   }
 
@@ -336,6 +357,31 @@
     $("btn-lang").addEventListener("click", () => { I18N.toggle(); updateRecorderUi({ recording, scope_frames: 0, dmm_samples: 0 }); });
     $("btn-png").addEventListener("click", () => ScopeCanvas.exportPng());
     $("btn-demo").addEventListener("click", () => api("/api/demo", { enabled: !demoMode }));
+    $("btn-wifi").addEventListener("click", async () => {
+      const btn = $("btn-wifi");
+      btn.disabled = true;
+      try {
+        const res = await api("/api/lan/toggle", { enabled: !lanEnabled });
+        if (res) {
+          updateLanUi(res.enabled, res.lan_url, res.can_toggle !== false);
+          if (res.error) alert(`WiFi / LAN error: ${res.error}`);
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    $("lan-badge").addEventListener("click", async () => {
+      const u = $("lan-badge").dataset.url;
+      if (!u) return;
+      try {
+        await navigator.clipboard.writeText(u);
+        const orig = $("lan-badge").textContent;
+        $("lan-badge").textContent = I18N.getLang() === "hu" ? "✓ Cím másolva!" : "✓ URL copied!";
+        setTimeout(() => { $("lan-badge").textContent = orig; }, 1400);
+      } catch (_) {
+        window.prompt("WiFi / LAN URL:", u);
+      }
+    });
 
     $("btn-run").addEventListener("click", () => setParam("running", state.running ? 0 : 1));
     $("btn-single").addEventListener("click", () => { setParam("trig_mode", 2); setParam("running", 1); });
