@@ -2,57 +2,99 @@
   <strong>🇬🇧 English</strong> &nbsp;|&nbsp; <a href="README.hu.md">🇭🇺 Magyar</a>
 </p>
 
-# OpenScope-2C53T PC-Link Cockpit
+<h1 align="center">OpenScope-2C53T PC-Link Cockpit</h1>
 
-A cross-platform (**Windows, macOS, Linux**) benchtop cockpit, unified firmware extension, protocol analyzer, and amplifier benchmark suite for the **FNIRSI 2C53T** running [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T).
+<p align="center">
+  <strong>Turn the pocket-sized FNIRSI 2C53T into a live, simultaneous 3-in-1 benchtop instrument on your PC.</strong>
+</p>
 
-> **Highlights:** Turns the handheld FNIRSI 2C53T into a live **simultaneous 3-in-1 bench instrument** over USB-C — running the **2-channel Oscilloscope**, **galvanically isolated 12-function Multimeter**, and **Signal Generator** at the exact same time, with a 60 FPS Cockpit UI (runtime **HU ⇄ EN** language switch) and optional WiFi/LAN tablet viewing.
+<p align="center">
+  <a href="https://github.com/BockTomi/OpenScope-2C53T-PCLink/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/BockTomi/OpenScope-2C53T-PCLink/ci.yml?branch=main&label=CI&style=flat-square" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-38bdf8?style=flat-square" alt="Platforms">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/UI-EN%20%E2%87%84%20HU-22c55e?style=flat-square" alt="Bilingual UI">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-f59e0b?style=flat-square" alt="GPL-3.0"></a>
+</p>
 
----
+<p align="center">
+  <b><a href="#quick-start-windows-macos-linux">Install</a></b> ·
+  <b><a href="#what-it-can-do">What it does</a></b> ·
+  <b><a href="#probe-calibration--amplifier-benchmark">Probe Cal &amp; Amp Bench</a></b> ·
+  <b><a href="#flashing-the-firmware">Firmware Flash</a></b> ·
+  <b><a href="#electrical-safety">Safety</a></b> ·
+  <b><a href="firmware_patch/BUILD.md">Build from source</a></b>
+</p>
 
-## Features
-
-### 1. Unified Custom Firmware (`firmware_patch/`)
-- **Open-Source FPGA (`ownfpga`) + Full 12-Function Multimeter** combined in one build (`Peak Detect`, `Average`, hardware edge trigger, wide horizontal trigger position, fast re-arm).
-- **Simultaneous Scope + Isolated DMM (`ESP_KEY_DUAL_DMM`):** Toggleable from the device menu (`Settings → Oscilloscope → Dual DMM`) or PC-Link. Keeps `PC11` + `USART2` alive in Scope mode **without touching CH1/CH2 scope relays**, and shows a live compact DMM readout pill on the 2C53T LCD.
-- **Simultaneous Remote Signal Generator (`ESP_KEY_SG_*`):** Drives `DAC2/PA5` + `TMR7` + `DMA2` independently while Scope & DMM run live.
-- **Factory 0 V Zero-Point Export (`ESP_KEY_CH_ZERO`):** Accurate absolute DC voltage readout on PC.
-
-### 2. PC-Link Cockpit Dashboard (`openscope_pclink/`)
-- **60 FPS Canvas Oscilloscope:** Draggable `CH1`/`CH2` vertical ground handles (double-click to center, `Center` & `Split ±2` buttons), per-channel independent `X 1×–16×` horizontal zoom, mouse-wheel Timebase zoom, exact hardware-mapped draggable Trigger Level + `0 V` / `50%` buttons, `Δt / 1/Δt / ΔV` cursors, and PNG screenshot export.
-- **Always-Visible Live Multimeter Card:** Big digits, `HOLD` / `REL` / `RST`, live mini trend chart, and 1-click fullscreen DMM modal.
-- **Math & Live FFT Spectrum:** `CH1 − CH2` (differential / BTL), `CH1 + CH2`, `CH1 × CH2`, Hann/Hamming/Blackman/Rect FFT in dBV with peak frequency and coarse THD%.
-- **5 Software Protocol Decoders:** **CAN 2.0A/B** (125k–1M, bit-destuffing + CRC-15), **LIN 1.3/2.x** (Break/Sync/PID/Checksum), **UART**, **I2C**, and **SPI**.
-- **Synchronized Session Recording & Offline Replay:** Records synced Scope frames + DMM time series to disk with timeline scrubbing and **CSV / NPZ / DMM CSV** export.
-- **Bilingual UI:** Switch between **Hungarian** and **English** at runtime with one click (`HU ⇄ EN`).
-
-### 3. Amplifier Benchmark Suite (Normal & Bridged / BTL)
-- **Automated 20 Hz – 20 kHz Bode Sweep** with automatic timebase switching, log-frequency plot, `-3 dB` low/high cutoff detection, and `±dB` flatness.
-- **Live & Automated Ramp RMS Power + Clipping Meter** (`8 Ω / 4 Ω / 2 Ω / 1 Ω`, `1%` & `10%` THD limits) supporting both **Normal / Single-Ended (`CH1`/`CH2`)** and **Bridged / BTL (`CH1 − CH2`)** modes with built-in GND safety guidance.
-- **Real Efficiency (`η = P_out / P_in`) & Heat Loss** using the galvanically isolated SD7502 multimeter (`Shunt mV`, `Direct A`, `V_DC`, or manual current).
-- **Output DC Offset (`mV`)** & **1 kHz Square Slew Rate (`V/µs`) / Rise Time / Overshoot**.
-- **1-Click Printable HTML/SVG + JSON Benchmark Report.**
+<p align="center">
+  <img src="docs/images/cockpit-main-en.png" alt="OpenScope-2C53T PC-Link Cockpit — live 2-channel oscilloscope, isolated multimeter, FFT spectrum, and signal generator running simultaneously" width="100%">
+</p>
 
 ---
 
-## Installation (Windows, macOS, Linux)
+## Why this project exists
 
-Requires **Python 3.10+**. No second repository clone is needed — the OpenScope wire-protocol client (`openscope/`) is bundled cleanly under GPL-3.0.
+The **FNIRSI 2C53T** is a remarkably capable little 3-in-1 handheld, and [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T) already gave it a huge upgrade with proper triggering, open FPGA work, and clean menus.
+
+Still, on a real workbench you quickly miss a few things that desktop instruments take for granted:
+- **On stock USB**, you can only pull static screenshots — no live waveforms, no PC control, no long recordings.
+- **You had to pick one tool at a time** — either the oscilloscope *or* the multimeter *or* the signal generator.
+- **No built-in probe compensation assistant**, no protocol decoders, and no easy way to run an automated **amplifier Bode sweep & RMS power test**.
+
+**OpenScope-2C53T PC-Link Cockpit** fixes all of that. Plug in a single USB-C cable and your 2C53T becomes a **real simultaneous 3-in-1 benchtop workstation**: live 2-channel oscilloscope, galvanically isolated 12-function multimeter, and signal generator — all running at the same time on a clean 60 FPS dashboard (with instant **EN ⇄ HU** switching and optional WiFi viewing on a phone or tablet).
+
+> [!WARNING]
+> **For the FNIRSI 2C53T only.** Never flash these binaries to a 2C23T, 2C53P, or any other model.
+>
+> **Back up your 4 KB factory calibration (`0x08006000`) first** using OpenScope's `caldump` before modifying a stock device — it is unique to your unit and cannot be recreated once overwritten.
+
+---
+
+## What it can do
+
+### Unified custom firmware (prebuilt `.bin` included in [`firmware_bin/`](firmware_bin/))
+- **Open-source FPGA (`ownfpga`) + full 12-function multimeter** in a single build — you get `Peak Detect`, `Average`, hardware edge triggering, wide horizontal trigger positioning, and fast re-arm without giving up any multimeter range.
+- **Simultaneous Scope + Isolated DMM:** Toggleable directly from the 2C53T (`Settings → Oscilloscope → Dual DMM`) or from the PC top bar. Keeps the isolated `SD7502` multimeter alive over `USART2` while the oscilloscope runs — without disturbing CH1/CH2 relays — and even shows a compact live DMM readout on the handheld LCD.
+- **Simultaneous Signal Generator (`GEN`):** Control waveform, frequency, amplitude, and duty cycle over USB while watching the result live on CH1/CH2.
+- **True 0 V calibration export:** Sends the factory zero-point per channel so DC measurements on PC stay accurate.
+
+### Live PC-Link Cockpit (`openscope_pclink/`)
+- **60 FPS Oscilloscope:** Drag CH1/CH2 ground arrows directly on the left edge (double-click to center, or use `Center` / `Split ±2`), independent per-channel `X 1×–16×` zoom, mouse-wheel Timebase zoom, smooth hardware-mapped Trigger Level dragging + `0 V` / `50%` shortcuts, `Δt / 1/Δt / ΔV` cursors, Math (`CH1 − CH2`, `CH1 + CH2`, `CH1 × CH2`), and live FFT spectrum (dBV + peak frequency + coarse THD%).
+- **Always-Visible Multimeter Card:** Big readable digits, `HOLD` / `REL` / `RST`, live mini trend graph, and a 1-click fullscreen view.
+- **5 Software Protocol Decoders:** **CAN 2.0A/B** (125k–1M with bit-destuffing & CRC-15), **LIN 1.3/2.x**, **UART**, **I2C**, and **SPI**.
+- **Session Recording & Offline Replay:** Record synchronized oscilloscope frames and multimeter readings to disk, scrub through the timeline later, or export to **CSV / NPZ / PNG**.
+- **Try without hardware:** Run with `--demo` to explore every screen right away.
+
+---
+
+## Probe Calibration & Amplifier Benchmark
+
+| 1-Click Probe Calibration (`Probe Cal`) | Amplifier Benchmark (`Amp Benchmark`) |
+|---|---|
+| ![Live Probe Calibration with zoomed corner overlay and compensation guide](docs/images/cockpit-probe-cal.png) | ![Amplifier Benchmark with 20 Hz to 20 kHz Bode sweep, RMS power, DC offset, and slew rate](docs/images/cockpit-amp-bench.png) |
+| Uses the built-in **1 kHz / 3.0 Vpp** square wave (`GEN`) to guide 10× probe trimmer adjustment in real time: live zoomed corner overlay against an ideal square wave, **Under / Optimal / Over** visual guide, automatic **1× / 10× switch mismatch detection**, 0 V offset check, and 1-click restore on exit. | Measures **any audio amplifier** — both **Normal / Single-Ended (`CH1`/`CH2`)** and **Bridged / BTL (`CH1 − CH2`)** — with an automated **20 Hz – 20 kHz Bode sweep** (`-3 dB` cutoffs & flatness), live/ramp **RMS power** (`8 / 4 / 2 / 1 Ω`) with `1% / 10%` clipping detection, efficiency (`η %`) via the isolated DMM, output DC offset, 1 kHz slew rate, and a **1-click printable HTML/SVG report**. |
+
+---
+
+## Quick Start (Windows, macOS, Linux)
+
+All you need is **Python 3.10+**. The GPL-3.0 OpenScope wire-protocol layer (`openscope/`) is already bundled — no second clone needed.
 
 ### Windows (10 / 11)
-1. Install [Python 3.10+](https://www.python.org/downloads/) (check **"Add Python to PATH"**).
-2. Download or clone this repository.
-3. Double-click **`install_windows.bat`** — creates `.venv`, installs dependencies, and creates a Desktop shortcut (**OpenScope-2C53T PC-Link**).
-4. Launch via Desktop shortcut or **`start_windows.bat`** (or `start_windows.bat --lan` for WiFi/tablet access, `--demo` without hardware).
-5. *(USB Driver note)*: Windows 10/11 automatically loads `usbser.sys` for the Artery AT32 Virtual COM Port (`VID:2E3C PID:5740`).
+1. Install [Python 3.10+](https://www.python.org/downloads/) — make sure to check **"Add Python to PATH"**.
+2. Clone or download this repository as a ZIP and unzip it.
+3. Double-click **`install_windows.bat`** — sets up `.venv`, installs packages, and puts an **OpenScope-2C53T PC-Link** shortcut on your Desktop.
+4. Start it from the Desktop shortcut or **`start_windows.bat`** *(pass `--lan` for WiFi/tablet access or `--demo` without hardware)*.
+
+> [!TIP]
+> Windows 10 and 11 automatically load `usbser.sys` for the Artery AT32 Virtual COM Port (`VID:2E3C PID:5740`) — no third-party USB driver needed.
 
 ### macOS (Apple Silicon & Intel)
-1. Ensure Python 3.10+ is installed (`brew install python` or python.org).
-2. Open Terminal once in the repo folder to allow execution (if downloaded as ZIP):
+1. Make sure Python 3.10+ is installed (`brew install python` or python.org).
+2. If downloaded as a ZIP, open Terminal in the folder once to make the scripts executable:
    ```bash
    chmod +x install_macos.command start_macos.command flash_macos.command
    ```
-3. Double-click **`install_macos.command`**, then **`start_macos.command`** (or `./start_macos.command --lan`).
+3. Double-click **`install_macos.command`**, then launch with **`start_macos.command`** *(or `./start_macos.command --lan`)*.
 
 ### Linux (Ubuntu / Pop!_OS / Debian / Arch / Fedora)
 ```bash
@@ -61,32 +103,40 @@ cd OpenScope-2C53T-PCLink
 chmod +x install_linux.sh start_linux.sh flash_linux.sh
 ./install_linux.sh
 ```
-- If prompted, add yourself to the `dialout` group once (`sudo usermod -aG dialout $USER` and re-login) for rootless USB access.
-- Launch from your application menu (**OpenScope-2C53T PC-Link**) or run `./start_linux.sh` (`--lan` for WiFi/tablet viewing, `--demo` without hardware).
+- If prompted, add yourself to `dialout` once (`sudo usermod -aG dialout $USER`, then log out and back in) for rootless USB access.
+- Launch from your app menu (**OpenScope-2C53T PC-Link**) or run `./start_linux.sh` (`--lan` for WiFi/tablet, `--demo` without hardware).
 
 ---
 
-## Flashing the Firmware (USB-C, No IAP Mode Required)
+## Flashing the Firmware
 
-> **Always back up your 4 KB factory calibration page (`0x08006000`) first** using OpenScope's `caldump` before modifying your device!
+Prebuilt, SHA-256 verified firmware binaries are included right inside [`firmware_bin/`](firmware_bin/):
+- **`openscope-2c53t-ownfpga-meter-pclink.bin`** *(recommended — open FPGA + full 12-function DMM + PC-Link)*
+- **`openscope-2c53t-coldtrace-meter-pclink.bin`** *(stock FPGA bitstream fallback + full DMM + PC-Link)*
 
-Once your 2C53T is running OpenScope (v0.5+ with `fwload`), the prebuilt binaries are already included in [`firmware_bin/`](firmware_bin/) — flash over USB-C in one click:
-- **Windows:** double-click **`flash_windows.bat`** (defaults to `ownfpga-meter-pclink.bin`, or drag & drop another `.bin` / pass `coldtrace`)
-- **macOS:** double-click **`flash_macos.command`** (or `./flash_macos.command coldtrace`)
-- **Linux:** `./flash_linux.sh` (or `./flash_linux.sh coldtrace`)
+Once your 2C53T already runs OpenScope (v0.5+ with `fwload`), flashing takes one click over USB-C — no IAP mode required:
+- **Windows:** double-click **`flash_windows.bat`** *(flashes `ownfpga` by default; or drag-and-drop another `.bin` / run `flash_windows.bat coldtrace`)*
+- **macOS:** double-click **`flash_macos.command`** *(or `./flash_macos.command coldtrace`)*
+- **Linux:** `./flash_linux.sh` *(or `./flash_linux.sh coldtrace`)*
 
-When switching from a **stock-bitstream** build to **`ownfpga`** for the first time, perform **one full power-off cycle** (unplug USB, hold POWER until off, wait 3 s, plug back in) so the GW1N-2 FPGA SRAM clears.
+> [!IMPORTANT]
+> **First time switching to `ownfpga`?** After flashing completes, do **one full power-off cycle** (unplug USB → hold **POWER** until completely off → wait 3 seconds → plug back in) so the GW1N-2 FPGA SRAM clears and loads the new open-source bitstream cleanly.
 
-To compile the firmware yourself from source, see [`firmware_patch/BUILD.md`](firmware_patch/BUILD.md).
+Want to build the firmware yourself from source? Check [`firmware_patch/BUILD.md`](firmware_patch/BUILD.md).
 
 ---
 
 ## Electrical Safety
-- The **Multimeter (SD7502)** is galvanically isolated (`π122U31`).
-- **CH1 / CH2 BNC GND, GEN GND, and USB-C GND are tied together!** When measuring grounded devices or bridged (BTL) amplifiers:
-  - Run your laptop **on battery** or use a **USB isolator**.
-  - For **Bridged (BTL) amplifiers**, NEVER clip probe GND to speaker `(-)`. Clip probe GND to supply/common GND, `CH1 → SPK+`, `CH2 → SPK−`, and select **Bridged / BTL (`CH1 − CH2`)** mode.
+
+> [!CAUTION]
+> - The **Multimeter (`SD7502`)** is **galvanically isolated** (`π122U31`).
+> - **CH1 BNC GND, CH2 BNC GND, GEN GND, and USB-C GND are all tied together!**
+> - When measuring grounded equipment, vehicles, or bridged amplifiers, **run your laptop on battery** or use a **USB isolator**.
+> - For **Bridged (BTL) amplifiers**, **NEVER** clip a probe ground lead to speaker `(-)`. Clip probe GND to supply/common GND only, connect `CH1 → SPK+` and `CH2 → SPK−`, and select **Bridged / BTL (`CH1 − CH2`)** mode.
+
+---
 
 ## License & Credits
-- Licensed under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)).
-- Built on top of [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T) and its `openscope_host` wire protocol & `cdc_flash.py` utility.
+
+- Released under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)).
+- Huge thanks to [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T) — this project builds directly on top of its open firmware, FPGA work, `openscope_host` protocol, and `cdc_flash.py` flasher.

@@ -22,6 +22,7 @@ from .amp_bench import AmpBenchController
 from .decoders import decode_protocol
 from .dsp import compute_fft, compute_math, compute_measurements, counts_to_volts
 from .poller import DeviceHub
+from .probe_cal import ProbeCalController
 from .protocol_ext import (
     ACQ_MODE_NAMES,
     METER_SUBMODE_NAMES,
@@ -103,6 +104,21 @@ class SlewStart(BaseModel):
     gen_vpp: float = 1.0
 
 
+class ProbeCalStart(BaseModel):
+    channel: int = 1
+    probe_10x: bool = True
+    freq_hz: float = 1000.0
+    vpp: float = 3.0
+
+
+class ProbeCalStop(BaseModel):
+    restore: bool = True
+
+
+class ProbeCalZero(BaseModel):
+    channel: int | None = None
+
+
 def _local_lan_ip() -> str:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -143,6 +159,7 @@ def create_app(
     hub = DeviceHub(recorder=recorder, on_broadcast=broadcast, demo_mode=demo_mode, port=port)
     reports_dir = (sessions_dir.parent / "reports") if sessions_dir else (DEFAULT_SESSIONS_DIR.parent / "reports")
     amp_bench = AmpBenchController(hub=hub, reports_dir=reports_dir)
+    probe_cal = ProbeCalController(hub=hub)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -158,6 +175,7 @@ def create_app(
     app.state.hub = hub
     app.state.recorder = recorder
     app.state.amp_bench = amp_bench
+    app.state.probe_cal = probe_cal
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -410,6 +428,28 @@ def create_app(
             content=doc,
             headers={"X-Report-Path": str(path)},
         )
+
+    # ── Probe Calibration / Compensation Assistant ──
+    @app.get("/api/probe-cal/status")
+    async def api_probe_cal_status() -> dict[str, Any]:
+        return probe_cal.live_status()
+
+    @app.post("/api/probe-cal/start")
+    async def api_probe_cal_start(body: ProbeCalStart) -> dict[str, Any]:
+        return probe_cal.start(
+            channel=body.channel,
+            probe_10x=body.probe_10x,
+            freq_hz=body.freq_hz,
+            vpp=body.vpp,
+        )
+
+    @app.post("/api/probe-cal/stop")
+    async def api_probe_cal_stop(body: ProbeCalStop) -> dict[str, Any]:
+        return probe_cal.stop(restore=body.restore)
+
+    @app.post("/api/probe-cal/zero")
+    async def api_probe_cal_zero(body: ProbeCalZero) -> dict[str, Any]:
+        return probe_cal.measure_zero(channel=body.channel)
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:

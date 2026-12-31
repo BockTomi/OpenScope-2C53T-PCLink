@@ -92,7 +92,8 @@
         <div class="drawer-tabs">
           <button class="tab-btn active" data-tab="fft">FFT Spectrum</button>
           <button class="tab-btn" data-tab="decoder" data-i18n="tab_decoder">Protokoll-dekóder</button>
-          <button class="tab-btn" data-tab="amp" data-i18n="tab_amp">Erősítő bemérő</button>
+          <button class="tab-btn" data-tab="amp" data-i18n="tab_amp">Erősítő bemérés</button>
+          <button class="tab-btn" data-tab="pcal" data-i18n="tab_pcal">Fej kalibrálás</button>
           <div class="drawer-spacer"></div>
           <button class="btn small" id="btn-drawer-tall" title="Expand / Normal">⤢</button>
           <button class="btn small" id="btn-drawer-toggle">▾</button>
@@ -281,6 +282,92 @@
               </div>
             </div>
           </div>
+
+          <!-- Probe Calibration / Compensation Assistant -->
+          <div class="tab-pane" id="pane-pcal">
+            <div class="amp-bench">
+              <div class="amp-bar">
+                <label><span data-i18n="pcal_ch">Csatorna</span>:
+                  <select id="pcal-ch">
+                    <option value="1" selected>CH1</option>
+                    <option value="2">CH2</option>
+                  </select>
+                </label>
+                <label><span data-i18n="pcal_probe">Szonda</span>:
+                  <select id="pcal-probe">
+                    <option value="10x" selected>10× (trimmer)</option>
+                    <option value="1x">1× (ellenőrzés)</option>
+                  </select>
+                </label>
+                <span class="pill mono">GEN: 1 kHz · 3.0 Vpp Square</span>
+                <button class="btn small primary" id="btn-pcal-start" data-i18n="pcal_start">▶ Kalibrálás indítása</button>
+                <button class="btn small danger hidden" id="btn-pcal-stop" data-i18n="pcal_stop">■ Leállít &amp; Visszaállít</button>
+                <button class="btn small" id="btn-pcal-zero" data-i18n="pcal_zero_btn">0 V ellenőrzés</button>
+                <div class="amp-spacer"></div>
+                <span class="pill" id="pcal-status-badge">--</span>
+              </div>
+
+              <div class="amp-warn se-ok" id="pcal-hint" data-i18n="pcal_hint">
+                ℹ Kösd a kiválasztott szondát a 2C53T GEN kimenetére (mérőcsúcs → GEN, csipesz → GND), kapcsold a szondát 10×-re, indítsd el a kalibrálást, majd csavard a szonda kis trimmer csavarját, amíg a sarkok pontosan derékszögűek lesznek!
+              </div>
+
+              <div class="amp-grid pcal-grid">
+                <!-- Visual Reference Shapes + Advice -->
+                <div class="amp-card">
+                  <div class="amp-card-head">
+                    <span data-i18n="pcal_guide_title">Kompenzációs útmutató</span>
+                  </div>
+                  <div class="pcal-shapes">
+                    <div class="pcal-shape" id="pcal-shape-under">
+                      <svg viewBox="0 0 90 42" width="100%" height="38">
+                        <path d="M4,34 L22,34 Q26,12 52,10 L86,10" fill="none" stroke="#f59e0b" stroke-width="2.2"/>
+                      </svg>
+                      <span data-i18n="pcal_under">Alulkompenzált</span>
+                    </div>
+                    <div class="pcal-shape" id="pcal-shape-optimal">
+                      <svg viewBox="0 0 90 42" width="100%" height="38">
+                        <path d="M4,34 L22,34 L22,10 L86,10" fill="none" stroke="#22c55e" stroke-width="2.2"/>
+                      </svg>
+                      <span data-i18n="pcal_optimal">Optimális ✓</span>
+                    </div>
+                    <div class="pcal-shape" id="pcal-shape-over">
+                      <svg viewBox="0 0 90 42" width="100%" height="38">
+                        <path d="M4,34 L22,34 L24,3 Q32,11 52,10 L86,10" fill="none" stroke="#ef4444" stroke-width="2.2"/>
+                      </svg>
+                      <span data-i18n="pcal_over">Túlkompenzált</span>
+                    </div>
+                  </div>
+                  <div class="pcal-advice" id="pcal-advice">--</div>
+                </div>
+
+                <!-- Live Zoomed Corner Overlay -->
+                <div class="amp-card amp-bode-card">
+                  <div class="amp-card-head">
+                    <span data-i18n="pcal_zoom_title">Élő sarok-nagyító (vs. ideális)</span>
+                    <span class="mono muted" data-i18n="pcal_zoom_legend">--- Ideális · — Mért</span>
+                  </div>
+                  <div class="bode-canvas-wrap">
+                    <canvas id="probe-corner-canvas"></canvas>
+                  </div>
+                </div>
+
+                <!-- Live Numeric Telemetry -->
+                <div class="amp-card">
+                  <div class="amp-card-head">
+                    <span data-i18n="pcal_stats_title">Mért értékek</span>
+                  </div>
+                  <div class="pcal-metrics mono">
+                    <div><span class="muted" data-i18n="pcal_ov_lbl">Túllövés (Over)</span><b id="pcal-overshoot">--</b></div>
+                    <div><span class="muted" data-i18n="pcal_un_lbl">Lekerekítés (Under)</span><b id="pcal-undershoot">--</b></div>
+                    <div><span class="muted">Vpp</span><b id="pcal-vpp">--</b></div>
+                    <div><span class="muted" data-i18n="pcal_freq_lbl">Frekvencia</span><b id="pcal-freq">--</b></div>
+                    <div><span class="muted">Duty / Rise</span><b><span id="pcal-duty">--</span> · <span id="pcal-rise">--</span></b></div>
+                    <div><span class="muted">0 V Offset</span><b id="pcal-zero-val">--</b></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -320,6 +407,7 @@
         <div class="card-head">
           <span class="card-title" data-i18n="channels">Csatornák &amp; Matek</span>
           <div class="card-actions">
+            <button class="btn tiny" id="btn-open-pcal" title="Fej kalibrálás / Probe Calibration" data-i18n="pcal_short">🔧 Kal.</button>
             <button class="btn tiny" id="btn-y-center-all" data-i18n="center_all">Középre</button>
             <button class="btn tiny" id="btn-y-split" data-i18n="split_ch">Szét ±2</button>
           </div>
@@ -491,6 +579,7 @@
   <script src="/static/dmm_panel.js"></script>
   <script src="/static/fft_decoder.js"></script>
   <script src="/static/amp_bench.js"></script>
+  <script src="/static/probe_cal.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

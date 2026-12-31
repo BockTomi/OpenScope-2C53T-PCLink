@@ -259,7 +259,7 @@ window.AmpBench = (() => {
           dr.classList.add("tall");
           updateSafetyBanner($("amp-topo").value);
           setTimeout(() => { drawBode(lastBode); pollOnce(); }, 60);
-        } else {
+        } else if (b.dataset.tab !== "pcal") {
           dr.classList.remove("tall");
         }
       });
