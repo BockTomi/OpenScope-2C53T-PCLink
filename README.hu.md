@@ -45,7 +45,7 @@ Az **OpenScope-2C53T PC-Link Cockpit** pont ezeket teszi bele. Egyetlen USB-C k�
 > [!WARNING]
 > **Kizárólag FNIRSI 2C53T-hez!** Ne flasheld 2C23T-re, 2C53P-re vagy más típusra.
 >
-> **Első flashelés előtt mindig mentsd le a 4 KB-os gyári kalibrációt (`0x08006000`)** az OpenScope `caldump` segítségével — minden készüléknek egyedi, és felülírás után nem állítható vissza!
+> **ÁLLJ — Új firmware felrakása előtt KÖTELEZŐ lementeni a 4 KB-os gyári kalibrációt (`0x08006000`) ÉS ellenőrizni a CRC32-t!** Minden 2C53T kalibrációja egyedi, felülírás után nem állítható vissza — lásd a [0. lépés: Kötelező mentés és CRC/SHA-256 ellenőrzés](#firmware-flashelés) részt!
 
 ---
 
@@ -148,11 +148,32 @@ chmod +x install_linux.sh start_linux.sh flash_linux.sh
 
 ## Firmware flashelés
 
-A kész, SHA-256-tal ellenőrzött binárisok már ott vannak a [`firmware_bin/`](firmware_bin/) mappában:
+> [!CAUTION]
+> ### 0. lépés (KÖTELEZŐ minden első firmware-csere előtt!): Gyári kalibráció mentése & CRC32 ellenőrzés
+> Ha a 2C53T-den még **gyári FNIRSI firmware** van (vagy még nincs meg a kalibrációs mentésed), **ezt SEMMIKÉPP ne hagyd ki!**
+> 1. Kövesd a hivatalos [`OpenScope-2C53T` kalibráció-mentési útmutatót](https://github.com/DavidClawson/OpenScope-2C53T/blob/main/docs/install.md#back-up-your-factory-calibration-first) a **`caldump`** segítségével IAP módban (`MENU + Power`).
+> 2. Mentsd el a **4 KB-os kalibrációs fájlt (`0x08006000`) legalább két külön helyre** (pl. gép + felhő / pendrive).
+> 3. **CRC32 ellenőrzés:** Ellenőrizd, hogy a **2C53T kijelzőjén kiírt CRC32** pontosan megegyezik-e a lementett 4 KB-os `.bin` fájl CRC32 értékével!
+>    ```bash
+>    # Linux / macOS / Windows (Python) — lementett kalibráció CRC32 ellenőrzése:
+>    python3 -c "import zlib,sys; print(f'{zlib.crc32(open(sys.argv[1],\"rb\").read()):08X}')" kalibracio-mentes.bin
+>    ```
+
+### 1. lépés: A firmware `.bin` fájl ellenőrzése (SHA-256 / CRC32)
+A kész binárisok a [`firmware_bin/`](firmware_bin/) mappában vannak:
 - **`openscope-2c53t-ownfpga-meter-pclink.bin`** *(ajánlott — nyílt FPGA + teljes 12-funkciós DMM + PC-Link)*
 - **`openscope-2c53t-coldtrace-meter-pclink.bin`** *(gyári FPGA bitstream tartalék + teljes DMM + PC-Link)*
 
-Ha már fut OpenScope (v0.5+ `fwload`-dal) a 2C53T-n, egyetlen kattintással flashelhetsz sima USB-C-n (IAP mód nélkül):
+Flashelés előtt mindig ellenőrizd a fájl integritását a [`firmware_bin/SHA256SUMS.txt`](firmware_bin/SHA256SUMS.txt) alapján:
+```bash
+# Linux / macOS:
+(cd firmware_bin && sha256sum -c SHA256SUMS.txt)
+# Windows (PowerShell):
+Get-FileHash firmware_bin\openscope-2c53t-ownfpga-meter-pclink.bin -Algorithm SHA256
+```
+*(USB-C flashelés közben a `cdc_flash.py` először a külső W25Q flash cache-be tölti fel a képfájlt, és **a műszeren magán is ellenőrzi a teljes CRC32-t**, csak hibátlan egyezés esetén írja felül az aktív firmware-t.)*
+
+### 2. lépés: Flashelés USB-C-n (ha már fut OpenScope v0.5+ `fwload`-dal, nem kell IAP mód)
 - **Windows:** dupla kattintás a **`flash_windows.bat`** fájlra *(alapból az `ownfpga` verziót flasheli; másik `.bin`-t rá is húzhatsz, vagy `flash_windows.bat coldtrace`)*
 - **macOS:** dupla kattintás a **`flash_macos.command`** fájlra *(vagy `./flash_macos.command coldtrace`)*
 - **Linux:** `./flash_linux.sh` *(vagy `./flash_linux.sh coldtrace`)*

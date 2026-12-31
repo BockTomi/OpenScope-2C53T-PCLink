@@ -45,7 +45,7 @@ Still, on a real workbench you quickly miss a few things that desktop instrument
 > [!WARNING]
 > **For the FNIRSI 2C53T only.** Never flash these binaries to a 2C23T, 2C53P, or any other model.
 >
-> **Back up your 4 KB factory calibration (`0x08006000`) first** using OpenScope's `caldump` before modifying a stock device — it is unique to your unit and cannot be recreated once overwritten.
+> **STOP — Back up your 4 KB factory calibration (`0x08006000`) AND verify its CRC32 first!** Every 2C53T has unique factory calibration data that **cannot be recreated** if lost — see [Step 0: Mandatory Backup & Checksum Verification](#flashing-the-firmware) before flashing anything.
 
 ---
 
@@ -148,11 +148,32 @@ chmod +x install_linux.sh start_linux.sh flash_linux.sh
 
 ## Flashing the Firmware
 
-Prebuilt, SHA-256 verified firmware binaries are included right inside [`firmware_bin/`](firmware_bin/):
+> [!CAUTION]
+> ### Step 0 (MANDATORY before flashing any custom firmware): Factory Calibration Backup & CRC32 Check
+> If your 2C53T is still on **stock FNIRSI firmware** (or you haven't backed up your calibration yet), **DO NOT skip this step!**
+> 1. Follow the official [`OpenScope-2C53T` calibration backup guide](https://github.com/DavidClawson/OpenScope-2C53T/blob/main/docs/install.md#back-up-your-factory-calibration-first) using **`caldump`** in IAP mode (`MENU + Power`).
+> 2. Save the **4 KB calibration dump (`0x08006000`)** to **two separate locations** (e.g. local disk + cloud/USB stick).
+> 3. **Verify the CRC32:** make sure the **CRC32 displayed on the 2C53T LCD** matches the CRC32 of your saved 4 KB `.bin` file!
+>    ```bash
+>    # Linux / macOS / Windows (Python) — verify saved calibration CRC32:
+>    python3 -c "import zlib,sys; print(f'{zlib.crc32(open(sys.argv[1],\"rb\").read()):08X}')" your-calibration-backup.bin
+>    ```
+
+### Step 1: Verify Firmware Image Integrity (SHA-256 / CRC32)
+Prebuilt firmware binaries are inside [`firmware_bin/`](firmware_bin/):
 - **`openscope-2c53t-ownfpga-meter-pclink.bin`** *(recommended — open FPGA + full 12-function DMM + PC-Link)*
 - **`openscope-2c53t-coldtrace-meter-pclink.bin`** *(stock FPGA bitstream fallback + full DMM + PC-Link)*
 
-Once your 2C53T already runs OpenScope (v0.5+ with `fwload`), flashing takes one click over USB-C — no IAP mode required:
+Always verify the `.bin` checksum against [`firmware_bin/SHA256SUMS.txt`](firmware_bin/SHA256SUMS.txt) before flashing:
+```bash
+# Linux / macOS:
+(cd firmware_bin && sha256sum -c SHA256SUMS.txt)
+# Windows (PowerShell):
+Get-FileHash firmware_bin\openscope-2c53t-ownfpga-meter-pclink.bin -Algorithm SHA256
+```
+*(During USB-C flashing, `cdc_flash.py` also stages the firmware into the external W25Q flash slot and automatically verifies its **CRC32** on-device before overwriting the active application.)*
+
+### Step 2: Flash over USB-C (No IAP Mode Required once OpenScope v0.5+ is installed)
 - **Windows:** double-click **`flash_windows.bat`** *(flashes `ownfpga` by default; or drag-and-drop another `.bin` / run `flash_windows.bat coldtrace`)*
 - **macOS:** double-click **`flash_macos.command`** *(or `./flash_macos.command coldtrace`)*
 - **Linux:** `./flash_linux.sh` *(or `./flash_linux.sh coldtrace`)*
