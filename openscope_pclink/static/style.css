@@ -188,7 +188,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 .dec-ok { color: var(--dmm); }
 .dec-err { color: var(--danger); }
 
-/* Phase 3 — Car Amplifier Benchmark Suite */
+/* Phase 3 — Amplifier Benchmark Suite */
 .amp-bench {
   display: flex; flex-direction: column; gap: 6px; padding: 6px 8px;
   height: 100%; overflow-y: auto;

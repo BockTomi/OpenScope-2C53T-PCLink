@@ -1,9 +1,9 @@
-"""Phase 3 — FNIRSI 2C53T Car Amplifier Benchmark Suite.
+"""Phase 3 — FNIRSI 2C53T Amplifier Benchmark Suite (Normal / Single-Ended & Bridged / BTL).
 
 Runs automated and live amplifier measurements using the 2C53T's simultaneous
 3-in-1 hardware:
   - Built-in Signal Generator (DAC2, 0.1 Hz .. 25 kHz, 0 .. 3.3 Vpp)
-  - 2-Channel Oscilloscope (CH1 single-ended, CH1-CH2 BTL bridge, or CH1+CH2 ref/out)
+  - 2-Channel Oscilloscope (CH1/CH2 normal single-ended, or CH1-CH2 bridged BTL)
   - Galvanically isolated SD7502 Multimeter (supply voltage / shunt current -> efficiency)
 """
 from __future__ import annotations
@@ -295,7 +295,7 @@ def classify_dc_offset(dc_mv: float) -> str:
 
 
 class AmpBenchController:
-    """Orchestrates live & automated car amplifier tests on top of DeviceHub."""
+    """Orchestrates live & automated amplifier tests (Normal & Bridged/BTL) on top of DeviceHub."""
 
     def __init__(self, hub: DeviceHub, reports_dir: Path) -> None:
         self.hub = hub
@@ -306,9 +306,9 @@ class AmpBenchController:
         self._worker: threading.Thread | None = None
 
         self.config: dict[str, Any] = {
-            "amp_name": "Car Amplifier Bench",
+            "amp_name": "Amplifier Benchmark",
             "load_ohm": 4.0,
-            "topology": "btl",          # btl | se | se_ch2
+            "topology": "se",           # se | se_ch2 | btl
             "v_supply_manual": 14.4,
             "dmm_mode": "manual",       # manual | v_bat | shunt_mv | direct_a
             "shunt_a": 50.0,            # e.g. 50 A / 75 mV shunt
@@ -469,7 +469,7 @@ class AmpBenchController:
                         if sig is not None and len(sig) >= 16:
                             ac = sig - np.mean(sig)
                             vrms = round(float(np.sqrt(np.mean(ac * ac))), 5)
-                            # In demo mode simulate a realistic 20Hz-18kHz car amp rolloff so sweeps are realistic
+                            # In demo mode simulate a realistic 20Hz-18kHz amp rolloff so sweeps are realistic
                             if self.hub.demo_mode:
                                 hp = (f_hz / 24.0) / math.sqrt(1.0 + (f_hz / 24.0) ** 2)
                                 lp = 1.0 / math.sqrt(1.0 + (f_hz / 18500.0) ** 2)
@@ -681,6 +681,13 @@ class AmpBenchController:
         dc = res.get("dc_offset") or {}
         sr = res.get("slew_rate") or {}
 
+        topo_labels = {
+            "se": "Normal / Single-Ended (CH1)",
+            "se_ch2": "Normal / Single-Ended (CH2)",
+            "btl": "Bridged / BTL (CH1 − CH2)",
+        }
+        topo_lbl = topo_labels.get(str(cfg["topology"]), str(cfg["topology"]).upper())
+
         doc = f"""<!doctype html>
 <html lang="hu"><head><meta charset="utf-8"/>
 <title>Amplifier Benchmark Report — {html.escape(str(cfg['amp_name']))}</title>
@@ -697,7 +704,7 @@ class AmpBenchController:
   .note {{ font-size: 12px; color: #475569; margin-top: 18px; }}
 </style></head><body>
 <h1>{html.escape(str(cfg['amp_name']))}</h1>
-<p class="sub">OpenScope-2C53T PC-Link Amplifier Benchmark · {stamp} · Load: {cfg['load_ohm']} Ω · Mode: {str(cfg['topology']).upper()}</p>
+<p class="sub">OpenScope-2C53T PC-Link Amplifier Benchmark · {stamp} · Load: {cfg['load_ohm']} Ω · Mode: {html.escape(topo_lbl)}</p>
 <div class="grid">
   <div class="card"><h3>Max Clean RMS (&lt;1% THD)</h3><div class="big">{p1.get('p_rms_w', '--')} W</div><div>{p1.get('vrms', '--')} Vrms · THD {p1.get('thd_pct', '--')}%</div></div>
   <div class="card"><h3>Max RMS (&lt;10% THD)</h3><div class="big">{p10.get('p_rms_w', '--')} W</div><div>{p10.get('vrms', '--')} Vrms · THD {p10.get('thd_pct', '--')}%</div></div>

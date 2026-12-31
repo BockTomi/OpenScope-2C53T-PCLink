@@ -356,7 +356,7 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from None
         return FileResponse(path, filename=f"{session_id}_dmm.csv")
 
-    # ── Phase 3: Car Amplifier Benchmark Suite ──
+    # ── Phase 3: Amplifier Benchmark Suite ──
     @app.get("/api/amp/status")
     async def api_amp_status() -> dict[str, Any]:
         return amp_bench.live_snapshot()

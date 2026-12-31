@@ -1,4 +1,4 @@
-"""Unit and API integration tests for Phase 3 Car Amplifier Benchmark Suite."""
+"""Unit and API integration tests for Phase 3 Amplifier Benchmark Suite."""
 from __future__ import annotations
 
 import math

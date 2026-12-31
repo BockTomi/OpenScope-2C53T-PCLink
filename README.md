@@ -4,7 +4,7 @@
 
 # OpenScope-2C53T PC-Link Cockpit
 
-A cross-platform (**Windows, macOS, Linux**) benchtop cockpit, unified firmware extension, protocol analyzer, and car amplifier benchmark suite for the **FNIRSI 2C53T** running [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T).
+A cross-platform (**Windows, macOS, Linux**) benchtop cockpit, unified firmware extension, protocol analyzer, and amplifier benchmark suite for the **FNIRSI 2C53T** running [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T).
 
 > **Highlights:** Turns the handheld FNIRSI 2C53T into a live **simultaneous 3-in-1 bench instrument** over USB-C — running the **2-channel Oscilloscope**, **galvanically isolated 12-function Multimeter**, and **Signal Generator** at the exact same time, with a 60 FPS Cockpit UI (runtime **HU ⇄ EN** language switch) and optional WiFi/LAN tablet viewing.
 
@@ -26,10 +26,10 @@ A cross-platform (**Windows, macOS, Linux**) benchtop cockpit, unified firmware 
 - **Synchronized Session Recording & Offline Replay:** Records synced Scope frames + DMM time series to disk with timeline scrubbing and **CSV / NPZ / DMM CSV** export.
 - **Bilingual UI:** Switch between **Hungarian** and **English** at runtime with one click (`HU ⇄ EN`).
 
-### 3. Car Amplifier Benchmark Suite (FNIRSI 2C53T)
+### 3. Amplifier Benchmark Suite (Normal & Bridged / BTL)
 - **Automated 20 Hz – 20 kHz Bode Sweep** with automatic timebase switching, log-frequency plot, `-3 dB` low/high cutoff detection, and `±dB` flatness.
-- **Live & Automated Ramp RMS Power + Clipping Meter** (`8 Ω / 4 Ω / 2 Ω / 1 Ω`, `1%` & `10%` THD limits, **BTL `CH1 − CH2`** mode with built-in GND safety warning).
-- **Real Efficiency (`η = P_out / P_in`) & Heat Loss** using the galvanically isolated SD7502 multimeter (`Shunt mV`, `Direct A`, `Vbat`, or manual current).
+- **Live & Automated Ramp RMS Power + Clipping Meter** (`8 Ω / 4 Ω / 2 Ω / 1 Ω`, `1%` & `10%` THD limits) supporting both **Normal / Single-Ended (`CH1`/`CH2`)** and **Bridged / BTL (`CH1 − CH2`)** modes with built-in GND safety guidance.
+- **Real Efficiency (`η = P_out / P_in`) & Heat Loss** using the galvanically isolated SD7502 multimeter (`Shunt mV`, `Direct A`, `V_DC`, or manual current).
 - **Output DC Offset (`mV`)** & **1 kHz Square Slew Rate (`V/µs`) / Rise Time / Overshoot**.
 - **1-Click Printable HTML/SVG + JSON Benchmark Report.**
 
@@ -83,9 +83,9 @@ To compile the firmware yourself from source, see [`firmware_patch/BUILD.md`](fi
 
 ## Electrical Safety
 - The **Multimeter (SD7502)** is galvanically isolated (`π122U31`).
-- **CH1 / CH2 BNC GND, GEN GND, and USB-C GND are tied together!** When measuring grounded vehicles or BTL car amplifiers:
+- **CH1 / CH2 BNC GND, GEN GND, and USB-C GND are tied together!** When measuring grounded devices or bridged (BTL) amplifiers:
   - Run your laptop **on battery** or use a **USB isolator**.
-  - For **BTL (bridged) amplifiers**, NEVER clip probe GND to speaker `(-)`. Clip probe GND to battery/chassis GND, `CH1 → SPK+`, `CH2 → SPK−`, and select **BTL (`CH1 − CH2`)** mode.
+  - For **Bridged (BTL) amplifiers**, NEVER clip probe GND to speaker `(-)`. Clip probe GND to supply/common GND, `CH1 → SPK+`, `CH2 → SPK−`, and select **Bridged / BTL (`CH1 − CH2`)** mode.
 
 ## License & Credits
 - Licensed under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)).

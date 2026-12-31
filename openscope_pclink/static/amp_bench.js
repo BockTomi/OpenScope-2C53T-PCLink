@@ -1,4 +1,4 @@
-/* Phase 3 — Car Amplifier Benchmark Suite UI Controller & Log-Bode Canvas Plot */
+/* Phase 3 — Amplifier Benchmark Suite UI Controller & Log-Bode Canvas Plot */
 window.AmpBench = (() => {
   const $ = (id) => document.getElementById(id);
   const bodeCanvas = $("amp-bode-canvas");
@@ -21,8 +21,10 @@ window.AmpBench = (() => {
     const el = $("amp-safety-banner");
     if (!el) return;
     const isBtl = topo === "btl";
+    const key = isBtl ? "amp_btl_warn" : "amp_se_info";
     el.classList.toggle("se-ok", !isBtl);
-    el.textContent = I18N.t(isBtl ? "amp_btl_warn" : "amp_se_info");
+    el.setAttribute("data-i18n", key);
+    el.textContent = I18N.t(key);
   }
 
   function drawBode(bode) {
@@ -182,7 +184,7 @@ window.AmpBench = (() => {
     updateSafetyBanner(topo);
     api("/api/amp/config", {
       patch: {
-        amp_name: $("amp-name").value || "Car Amplifier",
+        amp_name: $("amp-name").value || "Amplifier",
         load_ohm: Number($("amp-load").value),
         topology: topo,
         v_supply_manual: Number($("amp-vbat").value),
@@ -263,6 +265,7 @@ window.AmpBench = (() => {
       });
     });
 
+    updateSafetyBanner($("amp-topo").value);
     pollTimer = setInterval(pollOnce, 350);
   }
 

@@ -174,11 +174,11 @@
             </div>
           </div>
 
-          <!-- Phase 3: Car Amplifier Benchmark Suite -->
+          <!-- Phase 3: Amplifier Benchmark Suite (Normal & Bridged/BTL) -->
           <div class="tab-pane" id="pane-amp">
             <div class="amp-bench">
               <div class="amp-bar">
-                <input type="text" id="amp-name" value="Car Amplifier" placeholder="Amplifier name" class="amp-input-name" />
+                <input type="text" id="amp-name" value="Amplifier" placeholder="Erősítő neve / Amplifier name" class="amp-input-name" />
                 <label><span data-i18n="amp_load">Terhelés</span>:
                   <select id="amp-load">
                     <option value="8">8 Ω</option>
@@ -187,22 +187,22 @@
                     <option value="1">1 Ω</option>
                   </select>
                 </label>
-                <label><span data-i18n="amp_topo">Mód</span>:
+                <label><span data-i18n="amp_topo">Mérés</span>:
                   <select id="amp-topo">
-                    <option value="btl" selected>BTL Híd (CH1−CH2)</option>
-                    <option value="se">Single-Ended (CH1)</option>
-                    <option value="se_ch2">Single-Ended (CH2)</option>
+                    <option value="se" selected data-i18n="amp_mode_se">Sima (CH1 − GND)</option>
+                    <option value="se_ch2" data-i18n="amp_mode_se2">Sima (CH2 − GND)</option>
+                    <option value="btl" data-i18n="amp_mode_btl">Hidalt / BTL (CH1 − CH2)</option>
                   </select>
                 </label>
-                <label>Vbat:
-                  <input type="number" id="amp-vbat" value="14.4" step="0.1" min="6" max="60" style="width:58px" />
+                <label>V_DC:
+                  <input type="number" id="amp-vbat" value="14.4" step="0.1" min="5" max="100" style="width:58px" title="DC supply voltage (for efficiency)" />
                 </label>
                 <label>DMM:
                   <select id="amp-dmm-mode">
                     <option value="manual">Manual I (A)</option>
                     <option value="shunt_mv">Shunt mV (50A/75mV)</option>
                     <option value="direct_a">Direct A (DMM)</option>
-                    <option value="v_bat">Vbat (DMM)</option>
+                    <option value="v_bat">V_DC (DMM)</option>
                   </select>
                 </label>
                 <input type="number" id="amp-imanual" value="0" step="0.5" min="0" max="300" style="width:54px" title="Manual supply current (A)" />
@@ -211,8 +211,8 @@
                 <a class="btn small primary" href="/api/amp/report" target="_blank" id="btn-amp-report" data-i18n="amp_report">📄 Jegyzőkönyv</a>
               </div>
 
-              <div class="amp-warn" id="amp-safety-banner" data-i18n="amp_btl_warn">
-                ⚠ BTL HÍD VÉDELEM: A szonda GND csipeszt CSAK a táp/kasztni GND-re tedd! SOHA ne tedd a hangszóró (−) kimenetre! CH1 → SPK+, CH2 → SPK−.
+              <div class="amp-warn se-ok" id="amp-safety-banner" data-i18n="amp_se_info">
+                ℹ Sima (egyvégű) mérés: szonda GND a hangszóró (−) / táp GND-re, mérőcsúcs a hangszóró (+)-ra. (Közös USB GND miatt laptopról akkuról vagy USB-izolátorral mérj!)
               </div>
 
               <div class="amp-grid">

@@ -4,7 +4,7 @@
 
 # OpenScope-2C53T PC-Link Cockpit
 
-Platformfüggetlen (**Windows, macOS, Linux**) PC-s műszerfal, egyesített egyedi firmware-bővítés, protokoll-dekóder és autós erősítő bemérő rendszer a [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T) firmware-t futtató **FNIRSI 2C53T** kézi műszerhez.
+Platformfüggetlen (**Windows, macOS, Linux**) PC-s műszerfal, egyesített egyedi firmware-bővítés, protokoll-dekóder és erősítő bemérő rendszer a [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T) firmware-t futtató **FNIRSI 2C53T** kézi műszerhez.
 
 > **Fő újdonság:** A 2C53T-t USB-C-n keresztül **valódi egyidejű 3-az-1-ben asztali műszerré** alakítja — egyszerre fut a **2-csatornás oszcilloszkóp**, a **galvanikusan leválasztott 12-funkciós multiméter** és a **jelgenerátor**, 60 FPS-es Cockpit felülettel (élőben váltható **HU ⇄ EN** nyelvvel) és opcionális WiFi-s tabletes/telefonos nézettel.
 
@@ -26,10 +26,10 @@ Platformfüggetlen (**Windows, macOS, Linux**) PC-s műszerfal, egyesített egye
 - **Szinkron session-rögzítés & visszajátszás:** Időbélyegzett szkóp + DMM mentés lemezre, idővonalas visszatekerés és **CSV / NPZ / DMM CSV** export.
 - **Kétnyelvű felület:** 1 kattintással váltható **magyar** és **angol** nyelv (`HU ⇄ EN`).
 
-### 3. Autós Erősítő Bemérő Modul (FNIRSI 2C53T)
+### 3. Erősítő Bemérő Modul (Sima & Hidalt / BTL)
 - **Automata 20 Hz – 20 kHz Bode-sweep** automatikus időalap-választással, logaritmikus grafikonnal, `−3 dB` alsó/felső határfrekvenciákkal (LPF/HPF/Subsonic ellenőrzés) és `±dB` egyenességgel.
-- **Élő és automata ramp RMS teljesítmény & klippelés-mérő** (`8 Ω / 4 Ω / 2 Ω / 1 Ω`, `1%` és `10%` THD határ, **BTL híd `CH1 − CH2`** mód beépített GND védelmi figyelmeztetéssel).
-- **Valós hatásfok (`η = P_ki / P_be %`) és hőveszteség (`W`)** a leválasztott SD7502 multiméterrel (`Shunt mV`, `Direct A`, `Vbat`, vagy kézi áram).
+- **Élő és automata ramp RMS teljesítmény & klippelés-mérő** (`8 Ω / 4 Ω / 2 Ω / 1 Ω`, `1%` és `10%` THD határ) **sima (egyvégű: `CH1`/`CH2`)** és **hidalt (`BTL: CH1 − CH2`)** méréshez, beépített GND védelmi figyelmeztetéssel.
+- **Valós hatásfok (`η = P_ki / P_be %`) és hőveszteség (`W`)** a leválasztott SD7502 multiméterrel (`Shunt mV`, `Direct A`, `V_DC`, vagy kézi áram).
 - **Kimeneti DC Offset (`mV`)** és **1 kHz négyszögjel Slew Rate (`V/µs`) / felfutási idő / túllövés**.
 - **1-kattintásos nyomtatható HTML/SVG + JSON mérési jegyzőkönyv.**
 
@@ -83,9 +83,9 @@ Forrásból való firmware-fordításhoz lásd: [`firmware_patch/BUILD.md`](firm
 
 ## Elektromos biztonság
 - A **Multiméter (SD7502)** galvanikusan le van választva (`π122U31`).
-- A **CH1 / CH2 BNC GND, a GEN GND és az USB-C GND össze van kötve!** Autón vagy BTL erősítőn méréskor:
+- A **CH1 / CH2 BNC GND, a GEN GND és az USB-C GND össze van kötve!** Földelt készüléken, autón vagy hidalt (BTL) erősítőn méréskor:
   - A laptopot **akkumulátorról** használd, vagy tegyél közbe **USB-izolátort**.
-  - **BTL (hidas) autós erősítőnél** SOHA ne csíptesd a szonda GND-jét a hangszóró `(-)` kimenetre! A GND csipesz CSAK a táp/kasztni GND-re menjen, `CH1 → SPK+`, `CH2 → SPK−`, és válaszd a **BTL (`CH1 − CH2`)** módot.
+  - **Hidalt (BTL) erősítőnél** SOHA ne csíptesd a szonda GND-jét a hangszóró `(-)` kimenetre! A GND csipesz CSAK a táp/közös GND-re menjen, `CH1 → SPK+`, `CH2 → SPK−`, és válaszd a **Hidalt / BTL (`CH1 − CH2`)** módot.
 
 ## Licenc és köszönet
 - Licenc: **GPL-3.0-or-later** ([`LICENSE`](LICENSE)).
