@@ -374,12 +374,12 @@ class ProbeCalController:
             vpp = self.ref_vpp
             last_zero = self.last_zero
 
-        sc = self.hub.latest_scope
+        raw_sc = getattr(self.hub, "latest_raw_scope_v", None) or self.hub.latest_scope
         analysis: dict[str, Any] = {"valid": False, "status": "no_signal"}
-        if sc:
-            raw = sc.get("ch2" if ch == 2 else "ch1")
-            sr = float(sc.get("sample_rate_hz") or 0.0)
-            if raw and sr > 0:
+        if raw_sc:
+            raw = raw_sc.get("ch2" if ch == 2 else "ch1")
+            sr = float(raw_sc.get("sample_rate_hz") or 0.0)
+            if raw is not None and len(raw) > 0 and sr > 0:
                 analysis = analyze_probe_compensation(
                     np.asarray(raw, dtype=np.float64),
                     sr,

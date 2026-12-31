@@ -461,6 +461,25 @@
             <option value="mul">CH1 × CH2</option>
           </select>
         </div>
+        <div class="filter-row">
+          <span class="muted" data-i18n="noise_filter">Zajszűrés</span>
+          <select id="sel-noise-filter" title="DSP Low-Pass Noise Filter">
+            <option value="off" data-i18n="nf_off">Ki (Nyers)</option>
+            <option value="light" selected data-i18n="nf_light">Enyhe</option>
+            <option value="medium" data-i18n="nf_medium">Közepes</option>
+            <option value="strong" data-i18n="nf_strong">Erős</option>
+          </select>
+          <select id="sel-frame-avg" title="PC Multi-Frame Averaging">
+            <option value="1" selected>Avg 1×</option>
+            <option value="4">Avg 4×</option>
+            <option value="8">Avg 8×</option>
+            <option value="16">Avg 16×</option>
+          </select>
+          <label class="mini-check" title="Stabilizált Vpp/Vrms/Freq kijelzés / Smooth numeric readouts">
+            <input type="checkbox" id="chk-meas-smooth" checked />
+            <span data-i18n="meas_smooth">Stabil</span>
+          </label>
+        </div>
       </section>
 
       <!-- Timebase & Trigger Card -->

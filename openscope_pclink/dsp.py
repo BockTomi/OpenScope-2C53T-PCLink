@@ -208,3 +208,80 @@ def compute_fft(
         "thd_pct": thd_pct,
         "window": window,
     }
+
+
+_BINOMIAL_KERNELS: dict[str, np.ndarray] = {
+    "light": np.array([1.0, 2.0, 1.0], dtype=np.float64) / 4.0,
+    "medium": np.array([1.0, 4.0, 6.0, 4.0, 1.0], dtype=np.float64) / 16.0,
+    "strong": np.array([1.0, 8.0, 28.0, 56.0, 70.0, 56.0, 28.0, 8.0, 1.0], dtype=np.float64) / 256.0,
+}
+
+
+def apply_noise_filter(volts: np.ndarray, mode: str = "off") -> np.ndarray:
+    """Apply a zero-phase symmetric low-pass binomial filter to reduce 8-bit ADC noise."""
+    kernel = _BINOMIAL_KERNELS.get(mode)
+    if kernel is None or len(volts) < len(kernel):
+        return volts
+    pad = len(kernel) // 2
+    padded = np.pad(volts.astype(np.float64), pad_width=pad, mode="edge")
+    return np.convolve(padded, kernel, mode="valid")
+
+
+class MeasurementSmoother:
+    """Adaptive EMA smoother for oscilloscope readouts with instant step-jump reset."""
+
+    _SMOOTH_KEYS = ("vpp", "vrms", "vavg", "vmin", "vmax", "freq_hz", "duty_pct")
+
+    def __init__(self, alpha: float = 0.25) -> None:
+        self.alpha = float(alpha)
+        self._state: dict[str, dict[str, float]] = {}
+
+    def reset(self) -> None:
+        self._state.clear()
+
+    def update(self, channel_key: str, meas: dict[str, Any] | None, enabled: bool = True) -> dict[str, Any] | None:
+        if meas is None:
+            self._state.pop(channel_key, None)
+            return None
+        if not enabled:
+            self._state.pop(channel_key, None)
+            return meas
+
+        prev = self._state.get(channel_key)
+        if prev is None:
+            self._state[channel_key] = {
+                k: float(meas[k]) for k in self._SMOOTH_KEYS if meas.get(k) is not None
+            }
+            return meas
+
+        # Snap immediately if primary amplitude jumps significantly (new probe point or V/div change)
+        new_vpp = meas.get("vpp")
+        old_vpp = prev.get("vpp")
+        if new_vpp is not None and old_vpp is not None:
+            thresh = max(0.28 * max(abs(old_vpp), abs(new_vpp)), 0.08)
+            if abs(float(new_vpp) - old_vpp) > thresh:
+                self._state[channel_key] = {
+                    k: float(meas[k]) for k in self._SMOOTH_KEYS if meas.get(k) is not None
+                }
+                return meas
+
+        out = dict(meas)
+        a = self.alpha
+        for k in self._SMOOTH_KEYS:
+            val = meas.get(k)
+            if val is None:
+                prev.pop(k, None)
+                continue
+            fval = float(val)
+            if k in prev:
+                # Snap frequency immediately if signal frequency changed > 10%
+                if k == "freq_hz" and abs(fval - prev[k]) > max(0.10 * prev[k], 5.0):
+                    sm = fval
+                else:
+                    sm = a * fval + (1.0 - a) * prev[k]
+            else:
+                sm = fval
+            prev[k] = sm
+            digits = 2 if k == "duty_pct" else (3 if k == "freq_hz" else 5)
+            out[k] = round(sm, digits)
+        return out

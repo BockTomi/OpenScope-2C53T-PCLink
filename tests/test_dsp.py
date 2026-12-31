@@ -7,6 +7,8 @@ import numpy as np
 import pytest
 
 from openscope_pclink.dsp import (
+    MeasurementSmoother,
+    apply_noise_filter,
     compute_fft,
     compute_math,
     compute_measurements,
@@ -60,3 +62,28 @@ def test_fft_peak_and_thd() -> None:
     assert res["peak_freq_hz"] == pytest.approx(2000.0, rel=0.02)
     assert res["peak_dbv"] == pytest.approx(0.0, abs=1.0)
     assert res["thd_pct"] == pytest.approx(10.0, abs=1.5)
+
+
+def test_noise_filter_and_measurement_smoother() -> None:
+    rng = np.random.default_rng(42)
+    sr = 250_000.0
+    t = np.arange(1024) / sr
+    clean = 2.0 * np.sin(2.0 * math.pi * 1000.0 * t)
+    noisy = clean + rng.normal(0.0, 0.25, size=clean.size)
+
+    raw_err = float(np.std(noisy - clean))
+    med_err = float(np.std(apply_noise_filter(noisy, "medium") - clean))
+    str_err = float(np.std(apply_noise_filter(noisy, "strong") - clean))
+    assert med_err < raw_err * 0.65
+    assert str_err < raw_err * 0.50
+
+    # Measurement smoother calms tiny noise jitter and snaps instantly on real step jumps
+    sm = MeasurementSmoother(alpha=0.25)
+    m0 = sm.update("ch1", {"vpp": 3.00, "vrms": 1.06, "vavg": 0.0, "vmin": -1.5, "vmax": 1.5, "freq_hz": 1000.0, "duty_pct": 50.0})
+    m1 = sm.update("ch1", {"vpp": 3.20, "vrms": 1.10, "vavg": 0.0, "vmin": -1.6, "vmax": 1.6, "freq_hz": 1005.0, "duty_pct": 50.0})
+    assert m0 is not None and m1 is not None
+    assert 3.02 < m1["vpp"] < 3.10  # Smoothed instead of jumping full +0.20 V
+
+    # Real large jump (3 V -> 10 V) snaps immediately with zero lag
+    m2 = sm.update("ch1", {"vpp": 10.0, "vrms": 3.53, "vavg": 0.0, "vmin": -5.0, "vmax": 5.0, "freq_hz": 1000.0, "duty_pct": 50.0})
+    assert m2 is not None and m2["vpp"] == pytest.approx(10.0, abs=0.01)

@@ -18,7 +18,14 @@ from openscope.device import DeviceError, Nak, Timeout
 from openscope.link import NoDevice, candidate_ports
 
 from .decoders import decode_protocol
-from .dsp import compute_fft, compute_math, compute_measurements, counts_to_volts
+from .dsp import (
+    MeasurementSmoother,
+    apply_noise_filter,
+    compute_fft,
+    compute_math,
+    compute_measurements,
+    counts_to_volts,
+)
 from .protocol_ext import (
     METER_SUBMODE_NAMES,
     ExtendedDevice,
@@ -64,12 +71,20 @@ class DeviceHub:
         self.status_info: dict[str, Any] = {}
         self.device_state: dict[str, Any] = self._default_state()
         self.latest_scope: dict[str, Any] | None = None
+        self.latest_raw_scope_v: dict[str, Any] | None = None
         self.latest_dmm: dict[str, Any] | None = None
         self.dmm_trend: deque[dict[str, Any]] = deque(maxlen=600)
+        self._meas_smoother = MeasurementSmoother(alpha=0.22)
+        self._avg_buf_ch1: deque[np.ndarray] = deque(maxlen=16)
+        self._avg_buf_ch2: deque[np.ndarray] = deque(maxlen=16)
+        self._avg_sig: tuple[Any, ...] | None = None
 
         # PC-side processing config (live editable via WebSocket/REST)
         self.dsp_cfg: dict[str, Any] = {
             "math_op": "off",        # off | sub | add | mul | sub_rev
+            "noise_filter": "light", # off | light | medium | strong
+            "frame_avg": 1,          # 1 | 4 | 8 | 16
+            "meas_smooth": True,
             "fft_enabled": False,
             "fft_channel": 1,        # 1 | 2 | 0 (math)
             "fft_window": "hann",
@@ -165,14 +180,24 @@ class DeviceHub:
                 "recorder": self.recorder.status(),
             }
 
+    def _reset_filters(self) -> None:
+        self._avg_buf_ch1.clear()
+        self._avg_buf_ch2.clear()
+        self._meas_smoother.reset()
+
     def update_dsp_cfg(self, patch: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
+            reset_needed = False
             for k, v in patch.items():
                 if k in self.dsp_cfg:
                     if k == "decoder_params" and isinstance(v, dict):
                         self.dsp_cfg[k] = {**self.dsp_cfg[k], **v}
                     else:
+                        if k in ("noise_filter", "frame_avg", "meas_smooth", "math_op"):
+                            reset_needed = True
                         self.dsp_cfg[k] = v
+            if reset_needed:
+                self._reset_filters()
             cfg = dict(self.dsp_cfg)
         self._emit({"type": "dsp_cfg", "dsp_cfg": cfg})
         return cfg
@@ -461,6 +486,48 @@ class DeviceHub:
         ch2_uv_per_div: int,
         cfg: dict[str, Any],
     ) -> dict[str, Any]:
+        # Preserve true unfiltered voltage arrays for Probe Compensation edge analysis
+        self.latest_raw_scope_v = {
+            "sample_rate_hz": sample_rate_hz,
+            "ch1": ch1_v.copy() if ch1_v is not None else None,
+            "ch2": ch2_v.copy() if ch2_v is not None else None,
+        }
+
+        # Reset PC-side frame averager & measurement smoother on scale/timebase change
+        sig = (
+            sample_rate_hz,
+            timebase_idx,
+            ch1_uv_per_div,
+            ch2_uv_per_div,
+            len(ch1_v) if ch1_v is not None else 0,
+            len(ch2_v) if ch2_v is not None else 0,
+        )
+        if sig != self._avg_sig:
+            self._avg_sig = sig
+            self._reset_filters()
+
+        # Optional PC-side multi-frame averaging (silky smooth periodic signals, drops noise by sqrt(N))
+        frame_avg = max(1, min(16, int(cfg.get("frame_avg", 1))))
+        if frame_avg > 1:
+            if ch1_v is not None:
+                self._avg_buf_ch1.append(ch1_v)
+                while len(self._avg_buf_ch1) > frame_avg:
+                    self._avg_buf_ch1.popleft()
+                ch1_v = np.mean(np.stack(self._avg_buf_ch1, axis=0), axis=0)
+            if ch2_v is not None:
+                self._avg_buf_ch2.append(ch2_v)
+                while len(self._avg_buf_ch2) > frame_avg:
+                    self._avg_buf_ch2.popleft()
+                ch2_v = np.mean(np.stack(self._avg_buf_ch2, axis=0), axis=0)
+
+        # Optional zero-phase spatial low-pass noise filter (off | light | medium | strong)
+        nf = str(cfg.get("noise_filter", "off"))
+        if nf != "off":
+            if ch1_v is not None:
+                ch1_v = apply_noise_filter(ch1_v, nf)
+            if ch2_v is not None:
+                ch2_v = apply_noise_filter(ch2_v, nf)
+
         math_op = str(cfg.get("math_op", "off"))
         math_v: np.ndarray | None = None
         if math_op != "off" and ch1_v is not None and ch2_v is not None:
@@ -483,6 +550,11 @@ class DeviceHub:
                 cfg.get("decoder_params"),
             )
 
+        smooth_on = bool(cfg.get("meas_smooth", True))
+        m1 = self._meas_smoother.update("ch1", compute_measurements(ch1_v, sample_rate_hz, ch1_raw) if ch1_v is not None else None, smooth_on)
+        m2 = self._meas_smoother.update("ch2", compute_measurements(ch2_v, sample_rate_hz, ch2_raw) if ch2_v is not None else None, smooth_on)
+        mm = self._meas_smoother.update("math", compute_measurements(math_v, sample_rate_hz) if math_v is not None else None, smooth_on)
+
         return {
             "ts": ts,
             "frame_id": frame_id,
@@ -495,9 +567,9 @@ class DeviceHub:
             "math_op": math_op,
             "ch1_v_per_div": round(ch1_uv_per_div / 1e6, 5) if ch1_uv_per_div else None,
             "ch2_v_per_div": round(ch2_uv_per_div / 1e6, 5) if ch2_uv_per_div else None,
-            "meas_ch1": compute_measurements(ch1_v, sample_rate_hz, ch1_raw) if ch1_v is not None else None,
-            "meas_ch2": compute_measurements(ch2_v, sample_rate_hz, ch2_raw) if ch2_v is not None else None,
-            "meas_math": compute_measurements(math_v, sample_rate_hz) if math_v is not None else None,
+            "meas_ch1": m1,
+            "meas_ch2": m2,
+            "meas_math": mm,
             "fft": fft_res,
             "decoder": dec_res,
         }

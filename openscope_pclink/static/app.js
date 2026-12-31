@@ -264,6 +264,9 @@
       updateRecorderUi(msg.recorder);
       if (msg.dsp_cfg) {
         $("sel-math").value = msg.dsp_cfg.math_op || "off";
+        $("sel-noise-filter").value = msg.dsp_cfg.noise_filter || "light";
+        $("sel-frame-avg").value = String(msg.dsp_cfg.frame_avg || 1);
+        $("chk-meas-smooth").checked = msg.dsp_cfg.meas_smooth !== false;
         $("chk-fft").checked = !!msg.dsp_cfg.fft_enabled;
         $("chk-dec").checked = !!msg.dsp_cfg.decoder_enabled;
       }
@@ -293,6 +296,13 @@
       updateRecorderUi(msg.recorder);
     } else if (msg.type === "lan" && msg.lan) {
       updateLanUi(msg.lan.enabled, msg.lan.lan_url, $("btn-wifi") && !$("btn-wifi").classList.contains("hidden"));
+    } else if (msg.type === "dsp_cfg" && msg.dsp_cfg) {
+      if (document.activeElement !== $("sel-math")) $("sel-math").value = msg.dsp_cfg.math_op || "off";
+      if (document.activeElement !== $("sel-noise-filter")) $("sel-noise-filter").value = msg.dsp_cfg.noise_filter || "light";
+      if (document.activeElement !== $("sel-frame-avg")) $("sel-frame-avg").value = String(msg.dsp_cfg.frame_avg || 1);
+      $("chk-meas-smooth").checked = msg.dsp_cfg.meas_smooth !== false;
+      $("chk-fft").checked = !!msg.dsp_cfg.fft_enabled;
+      $("chk-dec").checked = !!msg.dsp_cfg.decoder_enabled;
     }
   }
 
@@ -488,6 +498,9 @@
     $("sel-ch1-probe").addEventListener("change", (e) => setParam("ch1_probe", Number(e.target.value)));
     $("sel-ch2-probe").addEventListener("change", (e) => setParam("ch2_probe", Number(e.target.value)));
     $("sel-math").addEventListener("change", (e) => sendDspPatch({ math_op: e.target.value }));
+    $("sel-noise-filter").addEventListener("change", (e) => sendDspPatch({ noise_filter: e.target.value }));
+    $("sel-frame-avg").addEventListener("change", (e) => sendDspPatch({ frame_avg: Number(e.target.value) }));
+    $("chk-meas-smooth").addEventListener("change", (e) => sendDspPatch({ meas_smooth: e.target.checked }));
 
     // Timebase & Trigger (dropdown + +/- buttons + mouse wheel zoom on scope canvas)
     const stepTimebase = (delta) => {
