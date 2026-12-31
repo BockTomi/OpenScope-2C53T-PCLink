@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .dsp import compute_fft, compute_measurements
+from .dsp import ADC_RAIL_HI, ADC_RAIL_LO, compute_fft, compute_measurements
 
 if TYPE_CHECKING:
     from .poller import DeviceHub
@@ -427,6 +427,75 @@ class AmpBenchController:
             time.sleep(0.05)
         return self.hub.latest_scope
 
+    @staticmethod
+    def _channels_for_topo(topo: str) -> list[int]:
+        if topo == "btl":
+            return [1, 2]
+        if topo == "se_ch2":
+            return [2]
+        return [1]
+
+    def _extract_unfiltered_signal(self, sc: dict[str, Any], topo: str) -> tuple[np.ndarray | None, float, bool]:
+        """Prefer raw unfiltered scope arrays when aligned with `sc` so PC LPF never skews Bode/Slew."""
+        raw = self.hub.latest_raw_scope_v
+        if raw and raw.get("frame_id") == sc.get("frame_id"):
+            sr = float(raw.get("sample_rate_hz") or sc.get("sample_rate_hz") or 0.0)
+            c1 = raw.get("ch1")
+            c2 = raw.get("ch2")
+            r1_clip = (
+                raw.get("ch1_raw_min") is not None
+                and raw.get("ch1_raw_max") is not None
+                and (raw["ch1_raw_min"] <= ADC_RAIL_LO or raw["ch1_raw_max"] >= ADC_RAIL_HI)
+            )
+            r2_clip = (
+                raw.get("ch2_raw_min") is not None
+                and raw.get("ch2_raw_max") is not None
+                and (raw["ch2_raw_min"] <= ADC_RAIL_LO or raw["ch2_raw_max"] >= ADC_RAIL_HI)
+            )
+            if topo == "btl":
+                if c1 is not None and c2 is not None:
+                    n = min(len(c1), len(c2))
+                    return np.asarray(c1[:n], dtype=np.float64) - np.asarray(c2[:n], dtype=np.float64), sr, bool(r1_clip or r2_clip)
+            elif topo == "se_ch2":
+                if c2 is not None:
+                    return np.asarray(c2, dtype=np.float64), sr, bool(r2_clip)
+            elif c1 is not None:
+                return np.asarray(c1, dtype=np.float64), sr, bool(r1_clip)
+        return extract_amp_signal(sc, topo)
+
+    def _autorange_vdiv(self, channels: list[int], max_steps: int = 8) -> None:
+        """Auto-adjust V/div on active channels so the signal isn't railed at 227 or buried in 2-LSB noise."""
+        if self.hub.demo_mode:
+            return
+        clipped_vdivs: dict[int, set[int]] = {ch: set() for ch in channels}
+        for _ in range(max_steps):
+            if self._stop_evt.is_set():
+                return
+            prev_fid = int((self.hub.latest_scope or {}).get("frame_id") or 0)
+            self._wait_fresh_scope(prev_fid, timeout_s=1.2)
+            raw = self.hub.latest_raw_scope_v or {}
+            st = self.hub.snapshot().get("state") or {}
+            changed = False
+            for ch in channels:
+                rmin = raw.get(f"ch{ch}_raw_min")
+                rmax = raw.get(f"ch{ch}_raw_max")
+                if rmin is None or rmax is None:
+                    continue
+                vdiv = int(st.get(f"ch{ch}_vdiv", 5))
+                is_clipped = (rmin <= ADC_RAIL_LO) or (rmax >= ADC_RAIL_HI)
+                span = rmax - rmin
+                if is_clipped:
+                    clipped_vdivs[ch].add(vdiv)
+                    if vdiv < 9:
+                        self.hub.send_command("set_param", f"ch{ch}_vdiv", vdiv + 1)
+                        changed = True
+                elif span < 30 and vdiv > 0 and (vdiv - 1) not in clipped_vdivs[ch]:
+                    self.hub.send_command("set_param", f"ch{ch}_vdiv", vdiv - 1)
+                    changed = True
+            if not changed:
+                break
+            time.sleep(0.28)
+
     def start_bode_sweep(
         self,
         f_start: float = 20.0,
@@ -446,12 +515,22 @@ class AmpBenchController:
             pts: list[dict[str, Any]] = []
             try:
                 topo = str(self.config["topology"])
+                channels = self._channels_for_topo(topo)
                 self.hub.send_command("set_mode", 0)
                 self.hub.send_command("set_param", "running", 1)
                 self.hub.send_command("set_param", "trig_mode", 0)
+                for ch in channels:
+                    self.hub.send_command("set_param", f"ch{ch}_enabled", 1)
                 self.hub.send_command("set_param", "sg_wave", 0)  # Sine
                 self.hub.send_command("set_param", "sg_amp", gen_vpp)
+                self.hub.send_command("set_param", "sg_freq", 1000.0)
+                self.hub.send_command("set_param", "timebase", choose_timebase_for_freq(1000.0))
                 self.hub.send_command("set_param", "sg_output", 1)
+
+                with self._lock:
+                    self.task["message"] = "Auto-ranging V/div @ 1 kHz..."
+                time.sleep(0.25)
+                self._autorange_vdiv(channels)
 
                 for idx, f_hz in enumerate(freqs):
                     if self._stop_evt.is_set():
@@ -464,25 +543,41 @@ class AmpBenchController:
                     sc = self._wait_fresh_scope(prev_fid, timeout_s=1.8)
                     vrms = None
                     thd = None
+                    clipped_flag = False
                     if sc:
-                        sig, sr, _ = extract_amp_signal(sc, topo)
+                        sig, sr, clipped_flag = self._extract_unfiltered_signal(sc, topo)
+                        if clipped_flag and not self.hub.demo_mode:
+                            self._autorange_vdiv(channels, max_steps=3)
+                            prev_fid = int((self.hub.latest_scope or {}).get("frame_id") or 0)
+                            sc = self._wait_fresh_scope(prev_fid, timeout_s=1.2)
+                            if sc:
+                                sig, sr, clipped_flag = self._extract_unfiltered_signal(sc, topo)
                         if sig is not None and len(sig) >= 16:
                             ac = sig - np.mean(sig)
-                            vrms = round(float(np.sqrt(np.mean(ac * ac))), 5)
-                            # In demo mode simulate a realistic 20Hz-18kHz amp rolloff so sweeps are realistic
-                            if self.hub.demo_mode:
-                                hp = (f_hz / 24.0) / math.sqrt(1.0 + (f_hz / 24.0) ** 2)
-                                lp = 1.0 / math.sqrt(1.0 + (f_hz / 18500.0) ** 2)
-                                vrms = round(vrms * hp * lp, 5)
-                            fft = compute_fft(ac, sr, window="hann") if sr > 0 else {}
-                            thd = fft.get("thd_pct")
-                    pts.append({"freq_hz": round(f_hz, 2), "vrms": vrms, "thd_pct": thd, "timebase": tb})
+                            v_meas = float(np.sqrt(np.mean(ac * ac)))
+                            if not clipped_flag and v_meas >= 0.0005:
+                                vrms = round(v_meas, 5)
+                                # In demo mode simulate a realistic 20Hz-18kHz amp rolloff so sweeps are realistic
+                                if self.hub.demo_mode:
+                                    hp = (f_hz / 24.0) / math.sqrt(1.0 + (f_hz / 24.0) ** 2)
+                                    lp = 1.0 / math.sqrt(1.0 + (f_hz / 18500.0) ** 2)
+                                    vrms = round(vrms * hp * lp, 5)
+                                fft = compute_fft(ac, sr, window="hann") if sr > 0 else {}
+                                thd = fft.get("thd_pct")
+                    pts.append({"freq_hz": round(f_hz, 2), "vrms": vrms, "thd_pct": thd, "timebase": tb, "clipped": clipped_flag})
                     summary = compute_bode_summary(pts)
                     with self._lock:
                         self.results["bode"] = summary
                         self.task["step"] = idx + 1
                         self.task["progress"] = round((idx + 1) / n_pts, 3)
-                        self.task["message"] = f"{f_hz:.1f} Hz -> {vrms if vrms is not None else '--'} Vrms"
+                        if clipped_flag:
+                            self.task["message"] = f"{f_hz:.1f} Hz -> ADC RAIL!"
+                        else:
+                            self.task["message"] = f"{f_hz:.1f} Hz -> {vrms if vrms is not None else '--'} Vrms"
+                valid_cnt = sum(1 for p in pts if p.get("vrms") is not None)
+                if valid_cnt < 2 and not self._stop_evt.is_set():
+                    with self._lock:
+                        self.task["error"] = "No measurable signal (check probe/GEN wiring & V/div)"
             except (RuntimeError, ValueError, OSError) as exc:
                 with self._lock:
                     self.task["error"] = str(exc)
@@ -516,15 +611,21 @@ class AmpBenchController:
             max_10pct: dict[str, Any] | None = None
             try:
                 topo = str(self.config["topology"])
+                channels = self._channels_for_topo(topo)
                 load_ohm = float(self.config["load_ohm"])
                 tb = choose_timebase_for_freq(freq_hz)
                 self.hub.send_command("set_mode", 0)
                 self.hub.send_command("set_param", "running", 1)
                 self.hub.send_command("set_param", "trig_mode", 0)
+                for ch in channels:
+                    self.hub.send_command("set_param", f"ch{ch}_enabled", 1)
                 self.hub.send_command("set_param", "timebase", tb)
                 self.hub.send_command("set_param", "sg_wave", 0)
                 self.hub.send_command("set_param", "sg_freq", freq_hz)
+                self.hub.send_command("set_param", "sg_amp", round(amps[0], 2))
                 self.hub.send_command("set_param", "sg_output", 1)
+                time.sleep(0.2)
+                self._autorange_vdiv(channels)
 
                 for idx, vpp_in in enumerate(amps):
                     if self._stop_evt.is_set():
@@ -534,7 +635,13 @@ class AmpBenchController:
                     prev_fid = int((self.hub.latest_scope or {}).get("frame_id") or 0)
                     sc = self._wait_fresh_scope(prev_fid, timeout_s=1.8)
                     if sc:
-                        sig, sr, clipped = extract_amp_signal(sc, topo)
+                        sig, sr, clipped = self._extract_unfiltered_signal(sc, topo)
+                        if clipped and not self.hub.demo_mode:
+                            self._autorange_vdiv(channels, max_steps=3)
+                            prev_fid = int((self.hub.latest_scope or {}).get("frame_id") or 0)
+                            sc = self._wait_fresh_scope(prev_fid, timeout_s=1.2)
+                            if sc:
+                                sig, sr, clipped = self._extract_unfiltered_signal(sc, topo)
                         if sig is not None and len(sig) >= 16:
                             v_sup, i_sup = self._resolve_supply()
                             pm = compute_power_metrics(sig, sr, load_ohm=load_ohm, clipped_adc=clipped, v_supply=v_sup, i_supply=i_sup)
@@ -599,23 +706,27 @@ class AmpBenchController:
     def run_slew_rate(self, freq_hz: float = 1000.0, gen_vpp: float = 1.0) -> dict[str, Any]:
         """Drive a square wave and measure 10-90% rise time, slew rate (V/us), and overshoot."""
         topo = str(self.config["topology"])
+        channels = self._channels_for_topo(topo)
         tb = choose_timebase_for_freq(freq_hz, target_cycles=2.5)
         self.hub.send_command("set_mode", 0)
         self.hub.send_command("set_param", "running", 1)
+        for ch in channels:
+            self.hub.send_command("set_param", f"ch{ch}_enabled", 1)
         self.hub.send_command("set_param", "timebase", tb)
         self.hub.send_command("set_param", "sg_wave", 1)  # Square
         self.hub.send_command("set_param", "sg_freq", float(freq_hz))
         self.hub.send_command("set_param", "sg_amp", max(0.1, min(3.3, float(gen_vpp))))
         self.hub.send_command("set_param", "sg_duty", 50)
         self.hub.send_command("set_param", "sg_output", 1)
-        time.sleep(0.35)
+        time.sleep(0.25)
+        self._autorange_vdiv(channels)
         prev_fid = int((self.hub.latest_scope or {}).get("frame_id") or 0)
         sc = self._wait_fresh_scope(prev_fid, timeout_s=1.5)
         self.hub.send_command("set_param", "sg_output", 0)
 
         if not sc:
             return {"valid": False, "error": "no_capture"}
-        sig, sr, _ = extract_amp_signal(sc, topo)
+        sig, sr, _ = self._extract_unfiltered_signal(sc, topo)
         if sig is None:
             return {"valid": False, "error": "no_signal"}
         res = compute_slew_and_overshoot(sig, sr)

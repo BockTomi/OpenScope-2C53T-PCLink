@@ -87,7 +87,15 @@ window.AmpBench = (() => {
     }
 
     const pts = bode.points.filter((p) => p.db_rel !== null && p.db_rel !== undefined);
-    if (pts.length < 2) return;
+    if (pts.length < 2) {
+      ctx.fillStyle = "#f59e0b";
+      ctx.textAlign = "center";
+      const msg = (window.I18N && I18N.getLang() === "hu")
+        ? "⚠ Nincs mérhető jel / ADC telítődött — ellenőrizd a kábelt és a csatornát!"
+        : "⚠ No measurable signal / ADC railed — check wiring & channel!";
+      ctx.fillText(msg, pad.l + pw / 2, pad.t + ph / 2);
+      return;
+    }
 
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 2.0;

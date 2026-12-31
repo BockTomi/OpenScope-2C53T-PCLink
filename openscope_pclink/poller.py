@@ -512,11 +512,16 @@ class DeviceHub:
         ch2_uv_per_div: int,
         cfg: dict[str, Any],
     ) -> dict[str, Any]:
-        # Preserve true unfiltered voltage arrays for Probe Compensation edge analysis
+        # Preserve true unfiltered voltage arrays & raw ADC min/max for Probe Cal & Amp Bench
         self.latest_raw_scope_v = {
+            "frame_id": frame_id,
             "sample_rate_hz": sample_rate_hz,
             "ch1": ch1_v.copy() if ch1_v is not None else None,
             "ch2": ch2_v.copy() if ch2_v is not None else None,
+            "ch1_raw_min": int(np.min(ch1_raw)) if ch1_raw is not None and len(ch1_raw) > 0 else None,
+            "ch1_raw_max": int(np.max(ch1_raw)) if ch1_raw is not None and len(ch1_raw) > 0 else None,
+            "ch2_raw_min": int(np.min(ch2_raw)) if ch2_raw is not None and len(ch2_raw) > 0 else None,
+            "ch2_raw_max": int(np.max(ch2_raw)) if ch2_raw is not None and len(ch2_raw) > 0 else None,
         }
 
         # Reset PC-side frame averager & measurement smoother on scale/timebase change

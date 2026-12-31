@@ -6,6 +6,11 @@ from typing import Any
 
 import numpy as np
 
+# OpenScope 2C53T FPGA stores (ADC - 28), clamped to 0..255 (see firmware/src/dsp/adc_rail.h).
+# Therefore top ADC saturation (raw 255) appears as 227, and bottom saturation as <= 3.
+ADC_RAIL_LO = 3
+ADC_RAIL_HI = 227
+
 
 def counts_to_volts(
     samples: bytes | np.ndarray,
@@ -41,7 +46,7 @@ def compute_measurements(volts: np.ndarray, sample_rate_hz: float, raw_counts: n
     vrms = float(np.sqrt(np.mean(volts * volts)))
     clipped = False
     if raw_counts is not None and len(raw_counts) > 0:
-        clipped = bool(np.min(raw_counts) <= 0 or np.max(raw_counts) >= 255)
+        clipped = bool(np.min(raw_counts) <= ADC_RAIL_LO or np.max(raw_counts) >= ADC_RAIL_HI)
 
     freq_hz: float | None = None
     period_s: float | None = None

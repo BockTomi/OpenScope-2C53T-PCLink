@@ -87,3 +87,11 @@ def test_noise_filter_and_measurement_smoother() -> None:
     # Real large jump (3 V -> 10 V) snaps immediately with zero lag
     m2 = sm.update("ch1", {"vpp": 10.0, "vrms": 3.53, "vavg": 0.0, "vmin": -5.0, "vmax": 5.0, "freq_hz": 1000.0, "duty_pct": 50.0})
     assert m2 is not None and m2["vpp"] == pytest.approx(10.0, abs=0.01)
+
+
+def test_adc_rail_clipping_227_and_3() -> None:
+    """2C53T FPGA stores (ADC - 28), so top rail is 227 and bottom rail is <= 3."""
+    volts = np.zeros(128, dtype=np.float64)
+    assert compute_measurements(volts, 100_000.0, raw_counts=np.full(128, 227, dtype=np.uint8))["clipped"] is True
+    assert compute_measurements(volts, 100_000.0, raw_counts=np.full(128, 3, dtype=np.uint8))["clipped"] is True
+    assert compute_measurements(volts, 100_000.0, raw_counts=np.full(128, 128, dtype=np.uint8))["clipped"] is False
