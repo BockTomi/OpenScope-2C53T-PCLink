@@ -31,7 +31,9 @@ window.DmmPanel = (() => {
     if (rect.width < 10) return;
     const dpr = window.devicePixelRatio || 1;
     const w = rect.width;
-    const h = canvas.height;
+    const h = Number(canvas.dataset.cssH || canvas.getAttribute("height") || 64);
+    canvas.dataset.cssH = String(h);
+    canvas.style.height = `${h}px`;
     canvas.width = Math.floor(w * dpr);
     canvas.height = Math.floor(h * dpr);
     const ctx = canvas.getContext("2d");
@@ -40,24 +42,60 @@ window.DmmPanel = (() => {
     ctx.fillStyle = "#070b10";
     ctx.fillRect(0, 0, w, h);
 
+    // Subtle horizontal guide lines
+    ctx.strokeStyle = "#12211b";
+    ctx.lineWidth = 1;
+    for (const frac of [0.25, 0.5, 0.75]) {
+      const gy = Math.round(h * frac) + 0.5;
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+    }
+
     if (!pts || pts.length < 2) return;
     let lo = Infinity, hi = -Infinity;
     for (const p of pts) {
       if (p.value < lo) lo = p.value;
       if (p.value > hi) hi = p.value;
     }
-    if (hi - lo < 1e-4) { lo -= 0.05; hi += 0.05; }
-    const pad = 6;
+    const mid = 0.5 * (lo + hi);
+    const minSpan = Math.max(0.08, Math.abs(mid) * 0.008);
+    if (hi - lo < minSpan) {
+      lo = mid - minSpan * 0.5;
+      hi = mid + minSpan * 0.5;
+    } else {
+      const margin = (hi - lo) * 0.15;
+      lo -= margin;
+      hi += margin;
+    }
+
+    const pad = 5;
+    const xOf = (i) => pad + (i / (pts.length - 1)) * (w - 2 * pad);
+    const yOf = (v) => h - pad - ((v - lo) / (hi - lo)) * (h - 2 * pad);
+
+    // Soft green area fill under trend curve
+    ctx.beginPath();
+    ctx.moveTo(xOf(0), h - pad);
+    for (let i = 0; i < pts.length; i++) ctx.lineTo(xOf(i), yOf(pts[i].value));
+    ctx.lineTo(xOf(pts.length - 1), h - pad);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(34, 197, 94, 0.12)";
+    ctx.fill();
+
+    // Crisp trend line
     ctx.strokeStyle = "#22c55e";
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     for (let i = 0; i < pts.length; i++) {
-      const x = pad + (i / (pts.length - 1)) * (w - 2 * pad);
-      const y = h - pad - ((pts[i].value - lo) / (hi - lo)) * (h - 2 * pad);
+      const x = xOf(i), y = yOf(pts[i].value);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
+
+    // Subtle "Trend" label
+    ctx.fillStyle = "rgba(134, 239, 172, 0.45)";
+    ctx.font = "9px JetBrains Mono, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("TREND", 5, 11);
   }
 
   function update(dmm, newTrend) {

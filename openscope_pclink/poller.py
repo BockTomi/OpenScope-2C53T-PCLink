@@ -600,14 +600,17 @@ class DeviceHub:
 
         if self._demo_tick % 3 == 0 and (st.get("mode", 0) == 1 or st.get("dual_dmm", 1)):
             sub = int(st.get("meter_function", 0))
-            val = 14.22 + 0.04 * math.sin(t_rel * 0.7)
+            # Realistic steady DC supply with tiny meter noise + occasional small load dip (not a sine wave)
+            load_dip = -0.045 if (int(t_rel) % 14) in (5, 6, 7) else 0.0
+            jitter = float(np.random.normal(0.0, 0.0025))
+            val = 14.240 + load_dip + jitter
             unit = "V"
             if sub == 6:
-                val, unit = 4.68, "kOhm"
+                val, unit = 4.682 + float(np.random.normal(0.0, 0.003)), "kOhm"
             elif sub == 3:
-                val, unit = 3.42 + 0.08 * math.sin(t_rel * 1.1), "A"
+                val, unit = 3.420 - load_dip * 8.0 + float(np.random.normal(0.0, 0.01)), "A"
             elif sub == 10:
-                val, unit = 26.4 + 0.1 * math.sin(t_rel * 0.2), "C"
+                val, unit = 26.4 + float(np.random.normal(0.0, 0.05)), "C"
             mr = proto.MeterReading(
                 update_count=self._demo_tick,
                 value=round(val, 4),
