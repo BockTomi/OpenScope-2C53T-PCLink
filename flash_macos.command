@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-if [[ $# -lt 1 ]]; then
-  echo "Usage: ./flash_macos.command path/to/openscope-2c53t-ownfpga-meter-pclink.bin"
+if [[ ! -x .venv/bin/python ]]; then
+  echo "Please run install_macos.command first!"
   exit 1
 fi
 

@@ -70,10 +70,10 @@ chmod +x install_linux.sh start_linux.sh flash_linux.sh
 
 > **Always back up your 4 KB factory calibration page (`0x08006000`) first** using OpenScope's `caldump` before modifying your device!
 
-Once your 2C53T is running OpenScope (v0.5+ with `fwload`), flash over USB-C directly:
-- **Windows:** drag & drop `.bin` onto `flash_windows.bat` (or `flash_windows.bat openscope-2c53t-ownfpga-meter-pclink.bin`)
-- **macOS:** `./flash_macos.command openscope-2c53t-ownfpga-meter-pclink.bin`
-- **Linux:** `./flash_linux.sh openscope-2c53t-ownfpga-meter-pclink.bin`
+Once your 2C53T is running OpenScope (v0.5+ with `fwload`), the prebuilt binaries are already included in [`firmware_bin/`](firmware_bin/) — flash over USB-C in one click:
+- **Windows:** double-click **`flash_windows.bat`** (defaults to `ownfpga-meter-pclink.bin`, or drag & drop another `.bin` / pass `coldtrace`)
+- **macOS:** double-click **`flash_macos.command`** (or `./flash_macos.command coldtrace`)
+- **Linux:** `./flash_linux.sh` (or `./flash_linux.sh coldtrace`)
 
 When switching from a **stock-bitstream** build to **`ownfpga`** for the first time, perform **one full power-off cycle** (unplug USB, hold POWER until off, wait 3 s, plug back in) so the GW1N-2 FPGA SRAM clears.
 

@@ -70,10 +70,10 @@ chmod +x install_linux.sh start_linux.sh flash_linux.sh
 
 > **Mielőtt bármit flashelsz, mindig mentsd le a 4 KB-os egyedi gyári kalibrációt (`0x08006000`)** az OpenScope `caldump` segítségével!
 
-Ha már fut OpenScope (v0.5+ `fwload`-dal) a 2C53T-n, közvetlenül USB-C-n flashelhetsz:
-- **Windows:** húzd rá a `.bin` fájlt a `flash_windows.bat`-ra (vagy `flash_windows.bat openscope-2c53t-ownfpga-meter-pclink.bin`)
-- **macOS:** `./flash_macos.command openscope-2c53t-ownfpga-meter-pclink.bin`
-- **Linux:** `./flash_linux.sh openscope-2c53t-ownfpga-meter-pclink.bin`
+Ha már fut OpenScope (v0.5+ `fwload`-dal) a 2C53T-n, a kész firmware binárisok már bent vannak a [`firmware_bin/`](firmware_bin/) mappában — 1 kattintással flashelhetsz USB-C-n:
+- **Windows:** dupla kattintás a **`flash_windows.bat`** fájlra (alapból az `ownfpga-meter-pclink.bin`-t flasheli; vagy húzz rá másik `.bin`-t / add meg a `coldtrace` paramétert)
+- **macOS:** dupla kattintás a **`flash_macos.command`** fájlra (vagy `./flash_macos.command coldtrace`)
+- **Linux:** `./flash_linux.sh` (vagy `./flash_linux.sh coldtrace`)
 
 Ha gyári FPGA bitstreamről most váltasz először **`ownfpga`** firmware-re, flashelés után csinálj **egy teljes áramtalanítást** (USB kihúz → `POWER` hosszan kikapcsol → 3 mp várakozás → visszadug), hogy a GW1N-2 FPGA SRAM kiürüljön.
 
