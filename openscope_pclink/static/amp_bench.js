@@ -27,6 +27,84 @@ window.AmpBench = (() => {
     el.textContent = I18N.t(key);
   }
 
+  const GUIDE_COPY = {
+    hu: {
+      se: [
+        "<b>1. Műterhelés (4 Ω / 8 Ω):</b> SOHA ne hangszóróval mérj nagy teljesítményt (és ne terheletlenül)! Köss megfelelő teljesítményű műterhelést az erősítő <code>SPK+</code> és <code>SPK−</code> kimenetére, és válaszd ki ugyanezt az Ohm értéket a felső sávban.",
+        "<b>2. Jelgenerátor (GEN → Erősítő bemenet):</b> A 2C53T <code>GEN</code> kimenete 0..3,3 V között dolgozik (+1,65 V DC offsettel). Ha az erősítő bemenetén nincs saját bemeneti csatoló kondenzátor, tegyél sorba egy <b>1–10 µF</b> fólia/elektrolit kondenzátort a <code>GEN</code> és az <code>IN+</code> közé!",
+        "<b>3. Oszcilloszkóp (CH1):</b> A szondán kapcsold <b>10×</b>-re a fizikai kapcsolót (és a PC-n a CH1 mellett is állítsd <b>10× (HW)</b>-re!). Mérőcsúcs → <code>SPK+</code>, GND csipesz → <code>SPK− / GND</code>.",
+        "<b>4. USB földhurok védelem:</b> A 2C53T szkóp GND össze van kötve az USB GND-vel! Hálózati tápos vagy földelt erősítőnél <b>akkuról futó laptopról</b> vagy <b>USB-izolátorral</b> mérj.",
+        "<b>5. Hatásfok (η %) a leválasztott DMM-mel (opcionális):</b> A 2C53T multimétere galvanikusan le van választva, ezért bátran mérheted vele a tápágba kötött sönt feszültségét (pl. <code>50A / 75mV</code> → <i>Shunt mV</i> mód) vagy közvetlen tápáramot.",
+      ],
+      btl: [
+        "<b>1. Mérés módja:</b> A felső sávban állítsd a <i>Mérés</i> választót <b>Hidalt / BTL (CH1 − CH2)</b> módra, és válaszd ki a műterhelésed (<code>4 Ω</code> / <code>2 Ω</code>).",
+        "<b>2. Két szonda (CH1 és CH2 — mindkettő 10×!):</b> <code>CH1</code> mérőcsúcs → <code>SPK+</code>, <code>CH2</code> mérőcsúcs → <code>SPK−</code>. A két szonda fekete <b>GND csipeszét CSAK az erősítő táp (−) / karosszéria GND-jére</b> kösd! Soha ne a hangszóró (−)-ra!",
+        "<b>3. GEN bemenet:</b> <code>GEN</code> → (ajánlott <b>1–10 µF</b> AC csatoló kondenzátor) → erősítő RCA bemenet (+), <code>GEN GND</code> → RCA külső árnyékolás (táp GND).",
+        "<b>4. Hogyan mér?</b> A PC-Link valós időben kivonja a két csatornát (<code>CH1 − CH2</code>), ebből számolja a valódi hidalt <b>RMS Wattot</b>, <b>THD%</b>-ot, <b>klippelést (1% / 10%)</b> és a <b>Bode-görbét</b>.",
+        "<b>5. Autós hatásfok (η %):</b> Állítsd be a <code>V_DC</code> mezőt (pl. <code>14.4 V</code>), a leválasztott <b>DMM</b>-et pedig kösd a tápág söntjére (<code>Shunt mV</code>) vagy lakatfogó/tápáram értékét add meg kézzel (<code>Manual I</code>).",
+      ],
+      tips: [
+        "<b>Gyors önellenőrzés (Loopback):</b> Erősítő nélkül kösd közvetlenül a <code>CH1</code> szondát a <code>GEN</code> kimenetre (csúcs → GEN, csipesz → GND), válassz <i>Sima (CH1 − GND)</i> módot és indítsd a <b>▶ Bode Sweep</b>-et → <code>20 Hz – 20 kHz</code> között <code>±0,2 dB</code> egyenes vonalat kell kapnod.",
+        "<b>Automatikus V/div:</b> A <i>Bode Sweep</i>, <i>Teljesítmény Sweep</i> és <i>1 kHz Slew</i> induláskor automatikusan beállítja a legjobb, telítésmentes <code>V/div</code> tartományt (nem kell kézzel vadásznod).",
+        "<b>Mit csinálnak a gombok?</b><br>• <b>▶ Bode Sweep:</b> 20 Hz–20 kHz frekvencia-átvitel (-3 dB pontok és ±dB egyenesség).<br>• <b>▶ Teljesítmény Sweep:</b> Finoman felfuttatja a GEN szintet, keresi a tiszta <b>&lt;1% THD</b> és <b>&lt;10%</b> max. RMS teljesítményt, 15% felett biztonságból megáll.<br>• <b>DC Mérés:</b> GEN kikapcsolva méri az erősítő kimeneti DC nyugalmi feszültségét (&lt;20 mV OK, &gt;50 mV veszélyes a hangszóróra).<br>• <b>1 kHz Slew:</b> 1 kHz négyszögjellel méri a felfutási sebességet (V/µs) és túllövést (%).",
+        "<b>Szonda 1× vs 10× ellenőrzés:</b> Mindig egyezzen a szonda nyelén lévő fizikai kapcsoló (<code>1× / 10×</code>) a PC-s felület <code>CH1/CH2</code> <code>1×/10× (HW)</code> választójával, különben 10×-es (Wattban 100×-os!) eltérés lesz a kijelzett értékben.",
+      ],
+    },
+    en: {
+      se: [
+        "<b>1. Dummy Load (4 Ω / 8 Ω):</b> Connect a properly rated resistive dummy load across <code>SPK+</code> and <code>SPK−</code> (do not test high power into open output or a bare speaker), and select the matching Ohm value in the toolbar.",
+        "<b>2. Signal Generator (GEN → Amp Input):</b> The 2C53T <code>GEN</code> output swings 0..3.3 V (+1.65 V DC offset). If your amplifier does not have an input blocking capacitor, insert a <b>1–10 µF</b> AC coupling cap in series between <code>GEN</code> and <code>IN+</code>.",
+        "<b>3. Oscilloscope (CH1):</b> Set the physical probe switch to <b>10×</b> AND match <b>10× (HW)</b> in PC-Link CH1 settings. Probe tip → <code>SPK+</code>, GND clip → <code>SPK− / GND</code>.",
+        "<b>4. USB Ground Loop Safety:</b> Scope GND is shared with USB GND! When measuring mains-powered / earth-referenced amps, run your laptop on <b>battery</b> or use a <b>USB isolator</b>.",
+        "<b>5. Efficiency (η %) via Isolated DMM (optional):</b> The built-in SD7502 DMM is galvanically isolated, so you can safely measure a power-rail current shunt (e.g. <code>50A / 75mV</code> in <i>Shunt mV</i> mode) or supply voltage.",
+      ],
+      btl: [
+        "<b>1. Select Mode:</b> Choose <b>Bridged / BTL (CH1 − CH2)</b> in the toolbar and pick your dummy load resistance (<code>4 Ω</code> / <code>2 Ω</code>).",
+        "<b>2. Two Probes (CH1 &amp; CH2 — both 10×!):</b> <code>CH1</code> tip → <code>SPK+</code>, <code>CH2</code> tip → <code>SPK−</code>. Connect BOTH black <b>GND clips ONLY to Power Supply (−) / Chassis GND</b> — NEVER to SPK−!",
+        "<b>3. GEN Input:</b> <code>GEN</code> → (recommended <b>1–10 µF</b> AC coupling cap) → Amp RCA input (+), <code>GEN GND</code> → RCA shield / supply GND.",
+        "<b>4. Differential Measurement:</b> PC-Link computes <code>CH1 − CH2</code> in real time to measure true bridged <b>RMS Watts</b>, <b>THD%</b>, <b>1% / 10% clipping</b>, and <b>Bode response</b>.",
+        "<b>5. Efficiency (η %):</b> Enter supply <code>V_DC</code> (e.g. <code>14.4 V</code>) and connect the isolated <b>DMM</b> across a supply shunt (<code>Shunt mV</code>) or enter supply current manually (<code>Manual I</code>).",
+      ],
+      tips: [
+        "<b>Quick Self-Test (Loopback):</b> Connect <code>CH1</code> directly to <code>GEN</code> without any amplifier (tip → GEN, clip → GND), select <i>Normal (CH1 − GND)</i>, and click <b>▶ Bode Sweep</b> → you should see a flat <code>±0.2 dB</code> line from 20 Hz to 20 kHz.",
+        "<b>Automatic V/div Ranging:</b> <i>Bode Sweep</i>, <i>Power Sweep</i>, and <i>1 kHz Slew</i> automatically adjust <code>V/div</code> to avoid ADC rail saturation and maximize 8-bit resolution.",
+        "<b>What each test measures:</b><br>• <b>▶ Bode Sweep:</b> 20 Hz–20 kHz frequency response (-3 dB points & ±dB flatness).<br>• <b>▶ Power Sweep:</b> Ramps GEN level up to find max clean <b>&lt;1% THD</b> and <b>&lt;10%</b> RMS power, auto-stopping above 15% THD.<br>• <b>DC Offset:</b> Measures idle output DC voltage with GEN OFF (&lt;20 mV OK, &gt;50 mV speaker risk).<br>• <b>1 kHz Slew:</b> Drives a 1 kHz square wave to measure rise time, slew rate (V/µs) and overshoot (%).",
+        "<b>Probe 1× vs 10× Match:</b> Make sure the physical probe switch (<code>1× / 10×</code>) matches the CH1/CH2 <code>1×/10× (HW)</code> setting in PC-Link — otherwise voltage is off by 10× (and power by 100×!).",
+      ],
+    },
+  };
+
+  function renderGuideLists() {
+    const lang = (window.I18N && I18N.getLang() === "en") ? "en" : "hu";
+    const copy = GUIDE_COPY[lang];
+    for (const tab of ["se", "btl", "tips"]) {
+      const ul = $(`guide-list-${tab}`);
+      if (ul) ul.innerHTML = copy[tab].map((html) => `<li>${html}</li>`).join("");
+    }
+  }
+
+  function selectGuideTab(tab) {
+    document.querySelectorAll("[data-guide-tab]").forEach((b) => {
+      b.classList.toggle("active-guide-tab", b.dataset.guideTab === tab);
+    });
+    document.querySelectorAll(".guide-pane").forEach((p) => {
+      p.classList.toggle("active", p.id === `guide-pane-${tab}`);
+    });
+  }
+
+  function openGuide() {
+    renderGuideLists();
+    const topo = $("amp-topo") ? $("amp-topo").value : "se";
+    selectGuideTab(topo === "btl" ? "btl" : "se");
+    const m = $("amp-guide-modal");
+    if (m) m.classList.remove("hidden");
+  }
+
+  function closeGuide() {
+    const m = $("amp-guide-modal");
+    if (m) m.classList.add("hidden");
+  }
+
   function drawBode(bode) {
     lastBode = bode;
     if (!bodeCanvas || !bodeCanvas.parentElement) return;
@@ -243,6 +321,25 @@ window.AmpBench = (() => {
     $("btn-amp-cancel").addEventListener("click", async () => {
       await api("/api/amp/cancel", {});
       pollOnce();
+    });
+
+    const guideBtn = $("btn-amp-guide");
+    if (guideBtn) guideBtn.addEventListener("click", openGuide);
+    const guideClose = $("btn-amp-guide-close");
+    if (guideClose) guideClose.addEventListener("click", closeGuide);
+    const guideModal = $("amp-guide-modal");
+    if (guideModal) {
+      guideModal.addEventListener("click", (e) => {
+        if (e.target === guideModal) closeGuide();
+      });
+    }
+    document.querySelectorAll("[data-guide-tab]").forEach((b) => {
+      b.addEventListener("click", () => selectGuideTab(b.dataset.guideTab));
+    });
+    const langBtn = $("btn-lang");
+    if (langBtn) langBtn.addEventListener("click", () => setTimeout(renderGuideLists, 20));
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeGuide();
     });
 
     const tallBtn = $("btn-drawer-tall");

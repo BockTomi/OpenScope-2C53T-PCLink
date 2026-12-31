@@ -339,6 +339,15 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   display: flex; flex-direction: column; gap: 12px;
 }
 .modal-box.wide { width: min(820px, 96vw); }
+.amp-guide-box { overflow-y: auto; max-height: 90vh; }
+.guide-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.guide-tabs .btn.active-guide-tab { background: #1e3a5f; border-color: var(--ch2); color: #e0f2fe; }
+.guide-pane { display: none; flex-direction: column; gap: 10px; }
+.guide-pane.active { display: flex; }
+.guide-svg-wrap { width: 100%; background: #070a10; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.guide-svg { width: 100%; height: auto; display: block; }
+.guide-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 1.45; color: var(--text); }
+.guide-list b { color: #f8fafc; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; }
 .modal-head h2 { margin: 0; font-size: 16px; }
 .dmm-big-readout { display: flex; align-items: baseline; gap: 12px; justify-content: center; }
