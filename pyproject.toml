@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openscope-pclink"
+version = "0.3.0"
+description = "Cross-platform PC-Link Cockpit (Scope + Simultaneous Multimeter + SigGen + FFT + CAN/LIN/UART/I2C/SPI Decoders + Car Amp Benchmark) for FNIRSI 2C53T running OpenScope-2C53T."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "GPL-3.0-or-later"}
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "numpy>=1.26",
+    "pyserial>=3.5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.27",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+openscope-pclink = "openscope_pclink.server:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["openscope_pclink*", "openscope*"]
+
+[tool.setuptools.package-data]
+openscope_pclink = ["static/*"]

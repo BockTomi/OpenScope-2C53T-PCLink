@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpenScope-2C53T PC-Link Cockpit</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="conn-dot"></span>
+      <strong>OpenScope-2C53T</strong>
+      <span class="tag">PC-Link</span>
+      <span class="pill muted" id="fw-badge">--</span>
+      <span class="pill muted" id="batt-badge">--</span>
+      <span class="pill warn hidden" id="demo-badge">DEMO</span>
+      <span class="pill info hidden" id="lan-badge">LAN</span>
+    </div>
+
+    <div class="top-actions">
+      <button class="btn primary" id="btn-run" data-i18n="run_stop">RUN / STOP</button>
+      <button class="btn" id="btn-single">SINGLE</button>
+      <button class="btn" id="btn-auto">AUTO</button>
+      <span class="sep"></span>
+      <label class="toggle-pill" title="Dual Scope + Multimeter">
+        <input type="checkbox" id="chk-dual-dmm" />
+        <span data-i18n="dual_dmm">Szkóp + DMM</span>
+      </label>
+      <span class="sep"></span>
+      <button class="btn rec" id="btn-record" data-i18n="rec_start">● Felvétel</button>
+      <button class="btn" id="btn-sessions" data-i18n="sessions">Felvételek</button>
+      <button class="btn" id="btn-png" title="PNG">PNG</button>
+      <span class="sep"></span>
+      <button class="btn small" id="btn-demo" data-i18n="demo_btn">Demo</button>
+      <button class="btn small" id="btn-lang">HU / EN</button>
+    </div>
+  </header>
+
+  <main class="cockpit">
+    <!-- Left / Center Stage: Scope + Cursors + Playback + Collapsible Analysis Drawer -->
+    <section class="stage">
+      <!-- Live Measurements & Cursor Strip -->
+      <div class="meas-strip">
+        <div class="meas-group ch1">
+          <span class="ch-pill ch1">CH1</span>
+          <span>Vpp <b id="m1-vpp">--</b></span>
+          <span>Vrms <b id="m1-vrms">--</b></span>
+          <span>Vavg <b id="m1-vavg">--</b></span>
+          <span>Freq <b id="m1-freq">--</b></span>
+          <span>Duty <b id="m1-duty">--</b></span>
+        </div>
+        <div class="meas-group ch2">
+          <span class="ch-pill ch2">CH2</span>
+          <span>Vpp <b id="m2-vpp">--</b></span>
+          <span>Vrms <b id="m2-vrms">--</b></span>
+          <span>Vavg <b id="m2-vavg">--</b></span>
+          <span>Freq <b id="m2-freq">--</b></span>
+          <span>Duty <b id="m2-duty">--</b></span>
+        </div>
+        <div class="meas-group math hidden" id="meas-math-group">
+          <span class="ch-pill math" id="meas-math-label">MATH</span>
+          <span>Vpp <b id="mm-vpp">--</b></span>
+          <span>Vrms <b id="mm-vrms">--</b></span>
+          <span>Vavg <b id="mm-vavg">--</b></span>
+        </div>
+        <div class="cursor-controls">
+          <label class="mini-check"><input type="checkbox" id="chk-cursors" /> <span data-i18n="cursors">Kurzorok</span></label>
+          <span class="cursor-readout" id="cursor-readout"></span>
+        </div>
+      </div>
+
+      <!-- Main 60 FPS Scope Canvas -->
+      <div class="scope-wrap">
+        <canvas id="scope-canvas"></canvas>
+        <div class="scope-overlay-top" id="scope-hud"></div>
+      </div>
+
+      <!-- Offline Playback Timeline Bar (hidden during live mode) -->
+      <div class="playback-bar hidden" id="playback-bar">
+        <button class="btn small primary" id="pb-play">▶</button>
+        <input type="range" id="pb-slider" min="0" max="0" value="0" />
+        <span class="mono" id="pb-info">0 / 0 (0.00s)</span>
+        <a class="btn small" id="pb-csv" target="_blank">CSV</a>
+        <a class="btn small" id="pb-npz" target="_blank">NPZ</a>
+        <a class="btn small" id="pb-dmm-csv" target="_blank">DMM CSV</a>
+        <button class="btn small danger" id="pb-exit" data-i18n="exit_replay">Élő mód</button>
+      </div>
+
+      <!-- Collapsible Bottom Drawer: FFT & Protocol Decoder -->
+      <div class="drawer" id="analysis-drawer">
+        <div class="drawer-tabs">
+          <button class="tab-btn active" data-tab="fft">FFT Spectrum</button>
+          <button class="tab-btn" data-tab="decoder" data-i18n="tab_decoder">Protokoll-dekóder</button>
+          <button class="tab-btn" data-tab="amp" data-i18n="tab_amp">Erősítő bemérő</button>
+          <div class="drawer-spacer"></div>
+          <button class="btn small" id="btn-drawer-tall" title="Expand / Normal">⤢</button>
+          <button class="btn small" id="btn-drawer-toggle">▾</button>
+        </div>
+
+        <div class="drawer-body" id="drawer-body">
+          <!-- FFT Pane -->
+          <div class="tab-pane active" id="pane-fft">
+            <div class="pane-toolbar">
+              <label class="mini-check"><input type="checkbox" id="chk-fft" /> <span data-i18n="enable_fft">FFT bekapcsolva</span></label>
+              <label><span data-i18n="source">Forrás</span>:
+                <select id="sel-fft-ch">
+                  <option value="1">CH1</option>
+                  <option value="2">CH2</option>
+                  <option value="0">MATH</option>
+                </select>
+              </label>
+              <label><span data-i18n="window">Ablak</span>:
+                <select id="sel-fft-win">
+                  <option value="hann">Hann</option>
+                  <option value="hamming">Hamming</option>
+                  <option value="blackman">Blackman</option>
+                  <option value="rect">Rect</option>
+                </select>
+              </label>
+              <span class="mono peak-info" id="fft-peak-info">Peak: -- | THD: --</span>
+            </div>
+            <div class="fft-wrap">
+              <canvas id="fft-canvas"></canvas>
+            </div>
+          </div>
+
+          <!-- Protocol Decoder Pane -->
+          <div class="tab-pane" id="pane-decoder">
+            <div class="pane-toolbar">
+              <label class="mini-check"><input type="checkbox" id="chk-dec" /> <span data-i18n="enable_dec">Dekóder bekapcsolva</span></label>
+              <label><span data-i18n="protocol">Protokoll</span>:
+                <select id="sel-dec-proto">
+                  <option value="can">CAN 2.0A/B</option>
+                  <option value="lin">LIN 1.3/2.x</option>
+                  <option value="uart">UART</option>
+                  <option value="i2c">I2C (CH1=SCL, CH2=SDA)</option>
+                  <option value="spi">SPI (CH1=SCK, CH2=DATA)</option>
+                </select>
+              </label>
+              <label id="wrap-dec-bitrate">Bitrate:
+                <select id="sel-dec-bitrate">
+                  <option value="125000">125 kbps</option>
+                  <option value="250000">250 kbps</option>
+                  <option value="500000" selected>500 kbps</option>
+                  <option value="1000000">1 Mbps</option>
+                </select>
+              </label>
+              <label id="wrap-dec-baud" class="hidden">Baud:
+                <select id="sel-dec-baud">
+                  <option value="9600">9600</option>
+                  <option value="10400">10400 (K-Line)</option>
+                  <option value="19200">19200 (LIN)</option>
+                  <option value="38400">38400</option>
+                  <option value="115200" selected>115200</option>
+                </select>
+              </label>
+              <label id="wrap-dec-src"><span data-i18n="source">Forrás</span>:
+                <select id="sel-dec-src">
+                  <option value="ch1">CH1</option>
+                  <option value="ch2">CH2</option>
+                  <option value="diff">CH1 − CH2 (Diff)</option>
+                </select>
+              </label>
+              <span class="mono muted" id="dec-summary">0 frames</span>
+            </div>
+            <div class="dec-table-wrap">
+              <table class="dec-table">
+                <thead>
+                  <tr><th>#</th><th>t (ms)</th><th>Type</th><th>Value</th><th>Detail</th><th>Status</th></tr>
+                </thead>
+                <tbody id="dec-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Phase 3: Car Amplifier Benchmark Suite -->
+          <div class="tab-pane" id="pane-amp">
+            <div class="amp-bench">
+              <div class="amp-bar">
+                <input type="text" id="amp-name" value="Car Amplifier" placeholder="Amplifier name" class="amp-input-name" />
+                <label><span data-i18n="amp_load">Terhelés</span>:
+                  <select id="amp-load">
+                    <option value="8">8 Ω</option>
+                    <option value="4" selected>4 Ω</option>
+                    <option value="2">2 Ω</option>
+                    <option value="1">1 Ω</option>
+                  </select>
+                </label>
+                <label><span data-i18n="amp_topo">Mód</span>:
+                  <select id="amp-topo">
+                    <option value="btl" selected>BTL Híd (CH1−CH2)</option>
+                    <option value="se">Single-Ended (CH1)</option>
+                    <option value="se_ch2">Single-Ended (CH2)</option>
+                  </select>
+                </label>
+                <label>Vbat:
+                  <input type="number" id="amp-vbat" value="14.4" step="0.1" min="6" max="60" style="width:58px" />
+                </label>
+                <label>DMM:
+                  <select id="amp-dmm-mode">
+                    <option value="manual">Manual I (A)</option>
+                    <option value="shunt_mv">Shunt mV (50A/75mV)</option>
+                    <option value="direct_a">Direct A (DMM)</option>
+                    <option value="v_bat">Vbat (DMM)</option>
+                  </select>
+                </label>
+                <input type="number" id="amp-imanual" value="0" step="0.5" min="0" max="300" style="width:54px" title="Manual supply current (A)" />
+                <div class="amp-spacer"></div>
+                <button class="btn small danger hidden" id="btn-amp-cancel" data-i18n="amp_stop">■ Stop</button>
+                <a class="btn small primary" href="/api/amp/report" target="_blank" id="btn-amp-report" data-i18n="amp_report">📄 Jegyzőkönyv</a>
+              </div>
+
+              <div class="amp-warn" id="amp-safety-banner" data-i18n="amp_btl_warn">
+                ⚠ BTL HÍD VÉDELEM: A szonda GND csipeszt CSAK a táp/kasztni GND-re tedd! SOHA ne tedd a hangszóró (−) kimenetre! CH1 → SPK+, CH2 → SPK−.
+              </div>
+
+              <div class="amp-grid">
+                <!-- Live Power & Clipping + Ramp Sweep -->
+                <div class="amp-card">
+                  <div class="amp-card-head">
+                    <span data-i18n="amp_power_title">Élő RMS Teljesítmény &amp; Klippelés</span>
+                    <span class="pill" id="amp-clip-badge">--</span>
+                  </div>
+                  <div class="amp-power-big">
+                    <span class="mono amp-watts" id="amp-live-w">0.0 W</span>
+                    <div class="mono amp-sub-stats">
+                      <div id="amp-live-vi">0.00 Vrms · 0.00 A</div>
+                      <div id="amp-live-thd">THD: -- %</div>
+                      <div id="amp-live-eff">η: -- % (Pin: -- W)</div>
+                    </div>
+                  </div>
+                  <div class="amp-actions-row">
+                    <label>f(Hz)<input type="number" id="amp-pwr-freq" value="1000" step="10" style="width:62px" /></label>
+                    <label>Vpp max<input type="number" id="amp-pwr-vpp" value="2.0" step="0.1" min="0.2" max="3.3" style="width:52px" /></label>
+                    <button class="btn small primary" id="btn-amp-power-sweep" data-i18n="amp_pwr_sweep">▶ Teljesítmény Sweep</button>
+                  </div>
+                  <div class="mono muted amp-mini-res" id="amp-pwr-summary">Max &lt;1%: -- W | Max &lt;10%: -- W</div>
+                </div>
+
+                <!-- Automated Bode Plot (20 Hz - 20 kHz) -->
+                <div class="amp-card amp-bode-card">
+                  <div class="amp-card-head">
+                    <span data-i18n="amp_bode_title">Frekvencia-átvitel (Bode)</span>
+                    <span class="mono muted" id="amp-bode-summary">-3dB: -- Hz .. -- Hz</span>
+                  </div>
+                  <div class="amp-actions-row">
+                    <label>Start<input type="number" id="amp-bode-f1" value="20" style="width:54px" /></label>
+                    <label>Stop<input type="number" id="amp-bode-f2" value="20000" style="width:64px" /></label>
+                    <label>Pts<input type="number" id="amp-bode-pts" value="24" min="6" max="50" style="width:44px" /></label>
+                    <label>Vpp<input type="number" id="amp-bode-vpp" value="1.0" step="0.1" min="0.1" max="3.3" style="width:48px" /></label>
+                    <button class="btn small primary" id="btn-amp-bode" data-i18n="amp_bode_btn">▶ Bode Sweep</button>
+                  </div>
+                  <div class="bode-canvas-wrap">
+                    <canvas id="amp-bode-canvas"></canvas>
+                  </div>
+                </div>
+
+                <!-- DC Offset & Square Slew Rate -->
+                <div class="amp-card">
+                  <div class="amp-card-head">
+                    <span data-i18n="amp_diag_title">DC Offset &amp; Négyszög Slew Rate</span>
+                  </div>
+                  <div class="amp-diag-row">
+                    <div>
+                      <div class="muted">Output DC Offset</div>
+                      <div class="mono amp-diag-val" id="amp-dc-val">-- mV</div>
+                    </div>
+                    <button class="btn small" id="btn-amp-dc" data-i18n="amp_dc_btn">DC Mérés</button>
+                  </div>
+                  <div class="amp-diag-row">
+                    <div>
+                      <div class="muted">Square Slew Rate</div>
+                      <div class="mono amp-diag-val" id="amp-slew-val">-- V/µs</div>
+                      <div class="mono muted" id="amp-slew-sub">Rise: -- µs · Overshoot: --%</div>
+                    </div>
+                    <button class="btn small" id="btn-amp-slew" data-i18n="amp_slew_btn">1 kHz Slew</button>
+                  </div>
+                  <div class="mono muted amp-progress" id="amp-task-msg">Ready (FNIRSI 2C53T 8-bit mode)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Cockpit Sidebar -->
+    <aside class="sidebar">
+      <!-- Always-visible Live Multimeter Card -->
+      <section class="card dmm-card">
+        <div class="card-head">
+          <span class="card-title" data-i18n="dmm_title">Multiméter (SD7502)</span>
+          <div class="card-actions">
+            <button class="btn tiny" id="btn-dmm-hold">HOLD</button>
+            <button class="btn tiny" id="btn-dmm-rel">REL</button>
+            <button class="btn tiny" id="btn-dmm-reset" title="Reset Min/Max">RST</button>
+            <button class="btn tiny primary" id="btn-dmm-expand" title="Expand">⤢</button>
+          </div>
+        </div>
+        <div class="dmm-readout">
+          <div class="dmm-digits mono" id="dmm-val">---</div>
+          <div class="dmm-meta">
+            <span class="dmm-unit" id="dmm-unit"></span>
+            <span class="dmm-mode" id="dmm-mode">DC V</span>
+          </div>
+        </div>
+        <div class="dmm-stats mono">
+          <span>Min: <b id="dmm-min">--</b></span>
+          <span>Max: <b id="dmm-max">--</b></span>
+        </div>
+        <canvas id="dmm-mini-chart" height="64"></canvas>
+        <div class="row compact">
+          <select id="sel-dmm-func" class="full"></select>
+        </div>
+      </section>
+
+      <!-- Channels Card -->
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title" data-i18n="channels">Csatornák &amp; Matek</span>
+          <div class="card-actions">
+            <button class="btn tiny" id="btn-y-center-all" data-i18n="center_all">Középre</button>
+            <button class="btn tiny" id="btn-y-split" data-i18n="split_ch">Szét ±2</button>
+          </div>
+        </div>
+        <div class="ch-row ch1-border">
+          <label class="ch-toggle"><input type="checkbox" id="chk-ch1" checked /> <b class="ch1-txt">CH1</b></label>
+          <select id="sel-ch1-vdiv"></select>
+          <select id="sel-ch1-cpl"><option value="0">DC</option><option value="1">AC</option></select>
+          <select id="sel-ch1-probe"><option value="0">1× (HW)</option><option value="1">10× (HW)</option></select>
+        </div>
+        <div class="ypos-row ch1-border">
+          <span class="muted">Y1</span>
+          <input type="range" id="rng-ch1-y" min="-4" max="4" step="0.1" value="0" />
+          <span class="mono val-sm" id="lbl-ch1-y">0.0d</span>
+          <button class="btn tiny" id="btn-ch1-y0" title="Center CH1">0</button>
+          <select id="sel-ch1-xzoom" class="xzoom-sel" title="CH1 X-Zoom">
+            <option value="1">X 1×</option>
+            <option value="2">X 2×</option>
+            <option value="4">X 4×</option>
+            <option value="8">X 8×</option>
+            <option value="16">X 16×</option>
+          </select>
+        </div>
+        <div class="ch-row ch2-border">
+          <label class="ch-toggle"><input type="checkbox" id="chk-ch2" checked /> <b class="ch2-txt">CH2</b></label>
+          <select id="sel-ch2-vdiv"></select>
+          <select id="sel-ch2-cpl"><option value="0">DC</option><option value="1">AC</option></select>
+          <select id="sel-ch2-probe"><option value="0">1× (HW)</option><option value="1">10× (HW)</option></select>
+        </div>
+        <div class="ypos-row ch2-border">
+          <span class="muted">Y2</span>
+          <input type="range" id="rng-ch2-y" min="-4" max="4" step="0.1" value="0" />
+          <span class="mono val-sm" id="lbl-ch2-y">0.0d</span>
+          <button class="btn tiny" id="btn-ch2-y0" title="Center CH2">0</button>
+          <select id="sel-ch2-xzoom" class="xzoom-sel" title="CH2 X-Zoom">
+            <option value="1">X 1×</option>
+            <option value="2">X 2×</option>
+            <option value="4">X 4×</option>
+            <option value="8">X 8×</option>
+            <option value="16">X 16×</option>
+          </select>
+        </div>
+        <div class="row">
+          <span data-i18n="math_ch">Matek</span>
+          <select id="sel-math">
+            <option value="off">Off</option>
+            <option value="sub">CH1 − CH2 (Diff / BTL)</option>
+            <option value="sub_rev">CH2 − CH1</option>
+            <option value="add">CH1 + CH2</option>
+            <option value="mul">CH1 × CH2</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Timebase & Trigger Card -->
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title" data-i18n="tb_trig">Időalap &amp; Trigger</span>
+          <div class="card-actions">
+            <button class="btn tiny" id="btn-trig-zero" title="Trigger = 0 V">0 V</button>
+            <button class="btn tiny primary" id="btn-trig-mid" title="Trigger = 50% of signal">50%</button>
+          </div>
+        </div>
+        <div class="tb-row">
+          <span data-i18n="timebase">Timebase</span>
+          <button class="btn tiny" id="btn-tb-fast" title="Zoom in (faster)">+</button>
+          <select id="sel-timebase"></select>
+          <button class="btn tiny" id="btn-tb-slow" title="Zoom out (slower)">−</button>
+        </div>
+        <div class="grid-2">
+          <label><span>Acquire (FPGA)</span>
+            <select id="sel-acq">
+              <option value="0">Normal</option>
+              <option value="1">Peak Detect</option>
+              <option value="2">Average</option>
+            </select>
+          </label>
+          <label><span data-i18n="trig_mode">Trigger</span>
+            <select id="sel-trig-mode">
+              <option value="0">Auto</option>
+              <option value="1">Normal</option>
+              <option value="2">Single</option>
+            </select>
+          </label>
+        </div>
+        <div class="row compact">
+          <span class="muted" data-i18n="trig_src">Forrás / Él</span>
+          <div class="inline-2">
+            <select id="sel-trig-src"><option value="0">CH1</option><option value="1">CH2</option></select>
+            <select id="sel-trig-edge"><option value="0">↑</option><option value="1">↓</option></select>
+          </div>
+        </div>
+        <div class="trig-row">
+          <span data-i18n="trig_lvl">Trigger</span>
+          <button class="btn tiny" id="btn-trig-dec">−</button>
+          <input type="range" id="rng-trig-lvl" min="-84" max="64" step="1" value="0" />
+          <button class="btn tiny" id="btn-trig-inc">+</button>
+          <span class="mono val-v" id="lbl-trig-lvl">0.00V</span>
+        </div>
+        <div class="slider-row">
+          <span data-i18n="trig_pos">Trigger X</span>
+          <input type="range" id="rng-trig-x" min="6" max="244" value="125" />
+          <span class="mono val-sm" id="lbl-trig-x">125</span>
+        </div>
+      </section>
+
+      <!-- Signal Generator Card -->
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title" data-i18n="siggen">Jelgenerátor (GEN)</span>
+          <label class="toggle-pill small">
+            <input type="checkbox" id="chk-sg-out" />
+            <span id="lbl-sg-out">OFF</span>
+          </label>
+        </div>
+        <div class="grid-2">
+          <label><span data-i18n="waveform">Jelalak</span>
+            <select id="sel-sg-wave"></select>
+          </label>
+          <label><span>Freq (Hz)</span>
+            <input type="number" id="inp-sg-freq" min="0.1" max="25000" step="10" value="1000" />
+          </label>
+          <label><span>Amp (Vpp)</span>
+            <input type="number" id="inp-sg-amp" min="0" max="3.3" step="0.1" value="2.0" />
+          </label>
+          <label><span>Duty (%)</span>
+            <input type="number" id="inp-sg-duty" min="10" max="90" step="5" value="50" />
+          </label>
+        </div>
+        <div class="row compact muted mono" id="sg-actual-lbl">Actual: -- Hz</div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Fullscreen DMM Modal -->
+  <div class="modal hidden" id="dmm-modal">
+    <div class="modal-box wide">
+      <div class="modal-head">
+        <h2 data-i18n="dmm_full_title">Multiméter — Teljes nézet</h2>
+        <button class="btn small" id="btn-dmm-close">✕</button>
+      </div>
+      <div class="dmm-big-readout">
+        <span class="mono dmm-huge" id="dmm-modal-val">---</span>
+        <span class="dmm-huge-unit" id="dmm-modal-unit"></span>
+        <span class="pill" id="dmm-modal-mode">DC V</span>
+      </div>
+      <div class="dmm-big-stats mono">
+        <span>Min: <b id="dmm-modal-min">--</b></span>
+        <span>Max: <b id="dmm-modal-max">--</b></span>
+        <span>Avg: <b id="dmm-modal-avg">--</b></span>
+      </div>
+      <canvas id="dmm-big-chart" height="240"></canvas>
+    </div>
+  </div>
+
+  <!-- Sessions Modal -->
+  <div class="modal hidden" id="sessions-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 data-i18n="saved_sessions">Mentett felvételek</h2>
+        <button class="btn small" id="btn-sessions-close">✕</button>
+      </div>
+      <div id="sessions-list" class="sessions-list"></div>
+    </div>
+  </div>
+
+  <script src="/static/i18n.js"></script>
+  <script src="/static/scope_canvas.js"></script>
+  <script src="/static/dmm_panel.js"></script>
+  <script src="/static/fft_decoder.js"></script>
+  <script src="/static/amp_bench.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
