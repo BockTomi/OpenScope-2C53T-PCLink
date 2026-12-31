@@ -98,6 +98,8 @@
       btn.classList.toggle("active-toggle", lanEnabled);
       btn.textContent = lanEnabled ? "📶 WiFi ON" : "📶 WiFi";
     }
+    const fwBtn = $("btn-fw-open");
+    if (fwBtn) fwBtn.classList.toggle("hidden", !canToggle);
     if (badge) {
       if (lanEnabled && lanUrl) {
         badge.textContent = `📶 ${lanUrl}`;

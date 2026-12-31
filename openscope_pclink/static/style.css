@@ -352,6 +352,42 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   padding: 8px 10px; background: var(--panel-alt); border: 1px solid var(--border); border-radius: 6px;
 }
 
+/* Firmware Updater Modal */
+.fw-meta-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 12px; padding: 6px 8px; background: #0e1420; border: 1px solid var(--border); border-radius: 6px;
+}
+.fw-section {
+  background: #0e1420; border: 1px solid var(--border); border-radius: 7px;
+  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.fw-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.fw-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.fw-row label { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 240px; }
+.fw-row select { flex: 1; }
+.fw-file-in {
+  flex: 1; min-width: 220px; font-size: 12px; color: var(--text);
+  background: #070a10; border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px;
+}
+.fw-custom-info { font-size: 11px; padding: 4px 6px; background: #070a10; border-radius: 4px; color: #93c5fd; }
+.fw-progress-wrap { display: flex; flex-direction: column; gap: 6px; }
+.fw-prog-bar {
+  width: 100%; height: 10px; background: #070a10; border: 1px solid var(--border);
+  border-radius: 999px; overflow: hidden;
+}
+.fw-prog-fill {
+  height: 100%; width: 0%; background: var(--accent);
+  transition: width 0.25s ease;
+}
+.fw-prog-fill.ok { background: var(--dmm); }
+.fw-prog-fill.err { background: var(--danger); }
+.fw-prog-msg { font-size: 12px; color: var(--text); }
+.fw-log {
+  margin: 0; max-height: 160px; overflow-y: auto; padding: 8px;
+  background: #070a10; border: 1px solid #1e293b; border-radius: 6px;
+  font-size: 11px; color: #cbd5e1; white-space: pre-wrap;
+}
+
 @media (max-width: 960px) {
   body { overflow: auto; }
   .cockpit { grid-template-columns: 1fr; height: auto; }

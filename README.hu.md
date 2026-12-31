@@ -74,6 +74,7 @@ A felület úgy épül fel, mint egy igazi asztali labor-oszcilloszkóp — mind
 ### 2. Felső vezérlősáv — Rögzítés, Export & 1 kattintásos WiFi
 - **`RUN / STOP`, `SINGLE`, `AUTO`** + **`Szkóp + DMM`** egyidejű üzemmód kapcsoló.
 - **`● Felvétel` & `Felvételek`:** Szinkronban menti lemezre a szkóp képkockákat és a multiméter méréseit, idővonalon visszatekerhető, és exportálható **CSV / NPZ / DMM CSV** formátumba — plusz 1 kattintásos **`PNG`** képmentés.
+- **`⬆ FW` (Beépített Firmware frissítő):** Egy kattintással ellenőrzi és letölti a legfrissebb firmware-t a GitHub repóból (automatikus **SHA-256 + műszeres CRC32 ellenőrzéssel**), vagy betölthetsz bármilyen saját helyi `.bin` fájlt, és a felületen belül, élő folyamatjelzővel fel is flasheli USB-C-n — a PC-Link közben tisztán átadja a soros portot, majd újracsatlakozik.
 - **`📶 WiFi` (1 kattintásos hálózati megosztás):** Újraindítás nélkül megnyitja a helyi hálózati címedet (pl. `http://192.168.x.x:8765`), rákattintva vágólapra másolja, így telefonról vagy tabletről is élőben nézheted/vezérelheted azonos WiFi-n. Kikapcsoláskor a LAN port azonnal bezáródik.
 - **`Demo` & `HU ⇄ EN`:** Műszer nélkül is végigpróbálható minden nézet, és élőben váltható a magyar/angol nyelv.
 

@@ -62,6 +62,9 @@ class DeviceHub:
 
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        self._serial_suspended = threading.Event()
+        self._serial_released = threading.Event()
+        self._serial_released.set()
         self._thread: threading.Thread | None = None
         self._cmd_q: queue.Queue[_CmdRequest] = queue.Queue()
 
@@ -262,12 +265,35 @@ class DeviceHub:
             except (RuntimeError, ValueError, OSError) as exc:
                 LOG.debug("Broadcast callback failed: %s", exc)
 
+    def suspend_serial(self, timeout: float = 3.0) -> None:
+        """Pause polling and close USB serial port cleanly (e.g. before cdc_flash.py)."""
+        self._serial_suspended.set()
+        if self._thread is not None and self._thread.is_alive():
+            self._serial_released.wait(timeout=timeout)
+        else:
+            self._close_dev()
+
+    def resume_serial(self) -> None:
+        """Resume polling and reconnect to the 2C53T after flashing."""
+        with self._lock:
+            self._last_frame_id = -1
+        self._serial_suspended.clear()
+
     def _loop(self) -> None:
         last_state_t = 0.0
         last_dmm_t = 0.0
         last_connect_try = 0.0
 
         while not self._stop.is_set():
+            if self._serial_suspended.is_set():
+                if self._dev is not None:
+                    self._close_dev()
+                    self._emit({"type": "connection", "connected": False})
+                self._serial_released.set()
+                self._stop.wait(0.08)
+                continue
+            self._serial_released.clear()
+
             if self.demo_mode:
                 self._step_demo()
                 self._stop.wait(0.08)

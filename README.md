@@ -74,6 +74,7 @@ The Cockpit is laid out like a real benchtop scope so everything you touch frequ
 ### 2. Top Toolbar — Control, Recording & 1-Click WiFi
 - **`RUN / STOP`, `SINGLE`, `AUTO`** + **`Scope + DMM`** simultaneous mode toggle.
 - **`● Record` & `Recordings`:** Captures synchronized oscilloscope frames + multimeter samples to disk with timeline scrubbing replay and **CSV / NPZ / DMM CSV** export, plus 1-click **`PNG`** screenshot export.
+- **`⬆ FW` (In-UI Firmware Updater):** Check GitHub for the latest firmware with one click, download & verify **SHA-256 + on-device CRC32** automatically (or select any custom local `.bin` file), and flash straight to the 2C53T over USB-C while PC-Link cleanly releases and reconnects the serial port.
 - **`📶 WiFi` (1-Click LAN Sharing):** Dynamically opens your local network interface (e.g. `http://192.168.x.x:8765`) with a clickable copy-to-clipboard badge so you can view and control the scope from a phone or tablet on the same WiFi. Turning it off immediately closes the LAN port.
 - **`Demo` & `EN ⇄ HU`:** Try the whole Cockpit without hardware, and switch between English and Hungarian live.
 

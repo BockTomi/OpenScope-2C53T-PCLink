@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from .amp_bench import AmpBenchController
 from .decoders import decode_protocol
 from .dsp import compute_fft, compute_math, compute_measurements, counts_to_volts
+from .fw_updater import FirmwareUpdater
 from .poller import DeviceHub
 from .probe_cal import ProbeCalController
 from .protocol_ext import (
@@ -126,6 +127,12 @@ class ProbeCalZero(BaseModel):
 
 class LanToggle(BaseModel):
     enabled: bool
+
+
+class FwFlashRequest(BaseModel):
+    source: str = "github"
+    variant: str = "ownfpga"
+    port: str | None = None
 
 
 _LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "localhost", "testclient"})
@@ -286,8 +293,10 @@ def create_app(
 
     hub = DeviceHub(recorder=recorder, on_broadcast=broadcast, demo_mode=demo_mode, port=port)
     reports_dir = (sessions_dir.parent / "reports") if sessions_dir else (DEFAULT_SESSIONS_DIR.parent / "reports")
+    fw_cache_dir = (sessions_dir.parent / "firmware_cache") if sessions_dir else (DEFAULT_SESSIONS_DIR.parent / "firmware_cache")
     amp_bench = AmpBenchController(hub=hub, reports_dir=reports_dir)
     probe_cal = ProbeCalController(hub=hub)
+    fw_updater = FirmwareUpdater(hub=hub, cache_dir=fw_cache_dir)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -306,6 +315,7 @@ def create_app(
     app.state.recorder = recorder
     app.state.amp_bench = amp_bench
     app.state.probe_cal = probe_cal
+    app.state.fw_updater = fw_updater
     app.state.lan_manager = lan_manager
 
     @app.middleware("http")
@@ -612,6 +622,39 @@ def create_app(
     @app.post("/api/probe-cal/zero")
     async def api_probe_cal_zero(body: ProbeCalZero) -> dict[str, Any]:
         return probe_cal.measure_zero(channel=body.channel)
+
+    # ── In-UI Firmware Updater (localhost-only) ──
+    def _require_local_fw(request: Request) -> None:
+        client_host = request.client.host if request.client else None
+        if not _is_local_host(client_host):
+            raise HTTPException(status_code=403, detail="Firmware update is only allowed from the host PC")
+
+    @app.get("/api/fw/status")
+    async def api_fw_status(request: Request) -> dict[str, Any]:
+        _require_local_fw(request)
+        return fw_updater.status()
+
+    @app.post("/api/fw/check")
+    async def api_fw_check(request: Request) -> dict[str, Any]:
+        _require_local_fw(request)
+        return await asyncio.to_thread(fw_updater.check_github)
+
+    @app.post("/api/fw/upload")
+    async def api_fw_upload(request: Request, filename: str = "custom.bin") -> dict[str, Any]:
+        _require_local_fw(request)
+        data = await request.body()
+        res = fw_updater.stage_custom_upload(filename, data)
+        if not res["ok"]:
+            raise HTTPException(status_code=400, detail=res.get("error", "Invalid firmware binary"))
+        return res
+
+    @app.post("/api/fw/flash")
+    async def api_fw_flash(body: FwFlashRequest, request: Request) -> dict[str, Any]:
+        _require_local_fw(request)
+        try:
+            return fw_updater.start_flash(source=body.source, variant=body.variant, port=body.port)
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:

@@ -32,6 +32,7 @@
       <button class="btn" id="btn-sessions" data-i18n="sessions">Felvételek</button>
       <button class="btn" id="btn-png" title="PNG">PNG</button>
       <span class="sep"></span>
+      <button class="btn small" id="btn-fw-open" title="Firmware frissítés / Update" data-i18n="fw_btn">⬆ FW</button>
       <button class="btn small" id="btn-wifi" title="WiFi / LAN megosztás telefonra/tabletre">📶 WiFi</button>
       <button class="btn small" id="btn-demo" data-i18n="demo_btn">Demo</button>
       <button class="btn small" id="btn-lang">HU / EN</button>
@@ -594,12 +595,70 @@
     </div>
   </div>
 
+  <!-- Firmware Update Modal -->
+  <div class="modal hidden" id="fw-modal">
+    <div class="modal-box wide">
+      <div class="modal-head">
+        <h2 data-i18n="fw_modal_title">Firmware frissítés (FNIRSI 2C53T)</h2>
+        <button class="btn small" id="btn-fw-close">✕</button>
+      </div>
+
+      <div class="amp-warn" data-i18n="fw_safety_warn">
+        ⚠ Csak FNIRSI 2C53T (OpenScope v0.5+ fwload)! Flashelés közben (~75 mp) NE húzd ki az USB-C kábelt! A PC-Link automatikusan átadja a portot, ellenőriz (SHA-256 + CRC32), majd visszacsatlakozik.
+      </div>
+
+      <div class="fw-meta-row">
+        <div><span class="muted" data-i18n="fw_device_lbl">Jelenlegi a műszeren:</span> <b class="mono" id="fw-cur-ver">--</b></div>
+        <span class="pill" id="fw-gh-status">--</span>
+      </div>
+
+      <div class="fw-section">
+        <div class="fw-sec-head">
+          <b data-i18n="fw_online_title">1. Online frissítés GitHubról (BockTomi/OpenScope-2C53T-PCLink)</b>
+          <button class="btn small" id="btn-fw-check" data-i18n="fw_check_btn">🔍 Frissítés ellenőrzése</button>
+        </div>
+        <div class="fw-row">
+          <label><span data-i18n="fw_variant_lbl">Verzió</span>:
+            <select id="fw-variant">
+              <option value="ownfpga" selected>ownfpga + Full DMM + PC-Link (Ajánlott / Recommended)</option>
+              <option value="coldtrace">coldtrace (Stock FPGA) + Full DMM + PC-Link</option>
+            </select>
+          </label>
+          <button class="btn primary" id="btn-fw-flash-gh" disabled data-i18n="fw_dl_flash">⬇ Letöltés &amp; Flashelés</button>
+          <button class="btn" id="btn-fw-flash-bundled" disabled data-i18n="fw_local_flash">⚡ Helyi bin flashelése</button>
+        </div>
+      </div>
+
+      <div class="fw-section">
+        <div class="fw-sec-head">
+          <b data-i18n="fw_custom_title">2. Egyedi helyi .bin fájl flashelése</b>
+        </div>
+        <div class="fw-row">
+          <input type="file" id="fw-file-input" accept=".bin" class="fw-file-in" />
+          <button class="btn primary" id="btn-fw-flash-custom" disabled data-i18n="fw_flash_custom">⚡ Egyedi .bin flashelése</button>
+        </div>
+        <div class="mono muted fw-custom-info hidden" id="fw-custom-info"></div>
+      </div>
+
+      <div class="fw-progress-wrap hidden" id="fw-progress-wrap">
+        <div class="fw-prog-bar"><div class="fw-prog-fill" id="fw-prog-fill"></div></div>
+        <div class="mono fw-prog-msg" id="fw-prog-msg">...</div>
+        <pre class="fw-log mono" id="fw-log"></pre>
+      </div>
+
+      <div class="amp-warn hidden" id="fw-power-hint" data-i18n="fw_power_hint">
+        ⚡ Ha most váltottál először ownfpga firmware-re, csinálj EGY teljes áramtalanítást (USB kihúz → POWER kikapcsol → 3 mp → visszadug), hogy a GW1N-2 FPGA SRAM kiürüljön!
+      </div>
+    </div>
+  </div>
+
   <script src="/static/i18n.js"></script>
   <script src="/static/scope_canvas.js"></script>
   <script src="/static/dmm_panel.js"></script>
   <script src="/static/fft_decoder.js"></script>
   <script src="/static/amp_bench.js"></script>
   <script src="/static/probe_cal.js"></script>
+  <script src="/static/fw_update.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
