@@ -174,6 +174,7 @@
     }
     setSelectSafe("sel-acq", merged.acq_mode);
     $("sel-acq").disabled = merged.own_fpga === 0;
+    updateLcdScaleUi(merged.graticule);
 
     setSelectSafe("sel-trig-mode", merged.trig_mode);
     setSelectSafe("sel-trig-src", merged.trig_source);
@@ -237,6 +238,15 @@
     if (!activeDrags.has("trig_level") && state.trig_level !== undefined) {
       updateTrigLabel(Number(state.trig_level));
     }
+  }
+
+  function updateLcdScaleUi(grat) {
+    const btn = $("btn-lcd-scale");
+    if (!btn) return;
+    const isFixed = grat === undefined ? true : !!Number(grat);
+    btn.textContent = I18N.t(isFixed ? "lcd_scale_fixed" : "lcd_scale_autofit");
+    btn.title = I18N.t(isFixed ? "lcd_scale_tip_fixed" : "lcd_scale_tip_autofit");
+    btn.classList.toggle("warn-toggle", !isFixed);
   }
 
   function updateRecorderUi(rec) {
@@ -366,7 +376,11 @@
 
   // ── Wire UI Events ──
   function bindEvents() {
-    $("btn-lang").addEventListener("click", () => { I18N.toggle(); updateRecorderUi({ recording, scope_frames: 0, dmm_samples: 0 }); });
+    $("btn-lang").addEventListener("click", () => {
+      I18N.toggle();
+      updateRecorderUi({ recording, scope_frames: 0, dmm_samples: 0 });
+      updateLcdScaleUi(state.graticule);
+    });
     $("btn-png").addEventListener("click", () => ScopeCanvas.exportPng());
     $("btn-demo").addEventListener("click", () => api("/api/demo", { enabled: !demoMode }));
     $("btn-wifi").addEventListener("click", async () => {
@@ -500,6 +514,13 @@
     $("sel-ch1-probe").addEventListener("change", (e) => setParam("ch1_probe", Number(e.target.value)));
     $("sel-ch2-probe").addEventListener("change", (e) => setParam("ch2_probe", Number(e.target.value)));
     $("sel-math").addEventListener("change", (e) => sendDspPatch({ math_op: e.target.value }));
+    $("btn-lcd-scale").addEventListener("click", () => {
+      const cur = state.graticule === undefined ? 1 : Number(state.graticule);
+      const next = cur ? 0 : 1;
+      state.graticule = next;
+      updateLcdScaleUi(next);
+      setParam("graticule", next);
+    });
     $("sel-noise-filter").addEventListener("change", (e) => sendDspPatch({ noise_filter: e.target.value }));
     $("sel-frame-avg").addEventListener("change", (e) => sendDspPatch({ frame_avg: Number(e.target.value) }));
     $("chk-meas-smooth").addEventListener("change", (e) => sendDspPatch({ meas_smooth: e.target.checked }));
