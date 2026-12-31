@@ -1,6 +1,6 @@
 # Building the Unified PC-Link Firmware from Source
 
-The patch [`openscope-pclink-unified.patch`](openscope-pclink-unified.patch) applies cleanly on top of [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T) (`main`, commit `35c2467`).
+The patch [`openscope-pclink-unified.patch`](openscope-pclink-unified.patch) applies cleanly on top of [`DavidClawson/OpenScope-2C53T`](https://github.com/DavidClawson/OpenScope-2C53T) (**`v0.6.0-rc4`**, commit `efdccf2`).
 
 ## Prerequisites
 - ARM GNU Toolchain (`arm-none-eabi-gcc`):

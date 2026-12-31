@@ -1,0 +1,131 @@
+name: Upstream OpenScope-2C53T Watch
+
+on:
+  schedule:
+    # Every Monday at 09:00 UTC
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PC-Link repository
+        uses: actions/checkout@v4
+
+      - name: Check DavidClawson/OpenScope-2C53T for new releases & bugfixes
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          source firmware_patch/UPSTREAM_BASE
+          echo "Pinned upstream base: ${UPSTREAM_TAG} (${UPSTREAM_COMMIT})"
+
+          git clone --quiet --tags https://github.com/DavidClawson/OpenScope-2C53T.git /tmp/upstream
+          cd /tmp/upstream
+
+          LATEST_COMMIT="$(git rev-parse --short HEAD)"
+          LATEST_FULL="$(git rev-parse HEAD)"
+          LATEST_TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo 'none')"
+          COMMIT_COUNT="$(git rev-list --count "${UPSTREAM_COMMIT}..HEAD" 2>/dev/null || echo '0')"
+
+          echo "Latest upstream main: ${LATEST_COMMIT} (tag: ${LATEST_TAG}, new commits: ${COMMIT_COUNT})"
+
+          PATCH_STATUS="clean"
+          PATCH_MSG="✅ \`openscope-pclink-unified.patch\` applies cleanly on upstream \`main\` (${LATEST_COMMIT})!"
+          if ! git apply --check "${GITHUB_WORKSPACE}/firmware_patch/openscope-pclink-unified.patch" 2>/tmp/patch_err.txt; then
+            PATCH_STATUS="conflict"
+            PATCH_MSG="⚠️ \`openscope-pclink-unified.patch\` has context conflicts on upstream \`main\` (${LATEST_COMMIT}) — manual rebase needed."
+          fi
+
+          COMMIT_LOG="$(git log --oneline -n 25 "${UPSTREAM_COMMIT}..HEAD" 2>/dev/null || true)"
+
+          {
+            echo "### Upstream OpenScope-2C53T Check"
+            echo "- **Pinned base:** \`${UPSTREAM_TAG}\` (\`${UPSTREAM_COMMIT}\`)"
+            echo "- **Upstream latest tag:** \`${LATEST_TAG}\`"
+            echo "- **Upstream \`main\`:** \`${LATEST_COMMIT}\` (**${COMMIT_COUNT}** new commits)"
+            echo "- **Patch compatibility:** ${PATCH_MSG}"
+            if [[ -n "${COMMIT_LOG}" ]]; then
+              echo ""
+              echo "#### New upstream commits"
+              echo '```'
+              echo "${COMMIT_LOG}"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "new_commits=${COMMIT_COUNT}"
+            echo "pinned_tag=${UPSTREAM_TAG}"
+            echo "pinned_commit=${UPSTREAM_COMMIT}"
+            echo "latest_tag=${LATEST_TAG}"
+            echo "latest_commit=${LATEST_COMMIT}"
+            echo "latest_full=${LATEST_FULL}"
+            echo "patch_status=${PATCH_STATUS}"
+          } >> "$GITHUB_OUTPUT"
+
+          cat <<EOF > /tmp/issue_body.md
+          Upstream [\`DavidClawson/OpenScope-2C53T\`](https://github.com/DavidClawson/OpenScope-2C53T) has **${COMMIT_COUNT} new commit(s)** since our pinned base.
+
+          | Item | Value |
+          |---|---|
+          | **Our pinned base** | \`${UPSTREAM_TAG}\` (\`${UPSTREAM_COMMIT}\`) |
+          | **Upstream latest tag** | \`${LATEST_TAG}\` |
+          | **Upstream \`main\`** | \`${LATEST_COMMIT}\` |
+          | **PC-Link patch dry-run** | ${PATCH_MSG} |
+
+          ### New upstream commits
+          \`\`\`
+          ${COMMIT_LOG}
+          \`\`\`
+
+          ### How to sync safely
+          1. Review the upstream changes above and pick tested releases / bugfixes.
+          2. Rebase \`feat/pclink-unified\` onto the target tag/commit and apply \`firmware_patch/openscope-pclink-unified.patch\`.
+          3. Run C host tests (\`make test-remote-proto test-pclink-proto test-esp-comm test-meter-data test-siggen test-scope-zero test-trig-level\`).
+          4. Rebuild \`guest-ownfpga-meter-pclink\` & \`guest-coldtrace-meter-pclink\`, verify \`SHA256SUMS.txt\`, and update \`firmware_patch/UPSTREAM_BASE\`.
+          EOF
+
+      - name: Open or update upstream-sync GitHub Issue
+        if: steps.check.outputs.new_commits != '0'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('/tmp/issue_body.md', 'utf8');
+            const latestTag = '${{ steps.check.outputs.latest_tag }}';
+            const latestCommit = '${{ steps.check.outputs.latest_commit }}';
+            const title = `Upstream OpenScope-2C53T update available (${latestTag} / ${latestCommit})`;
+
+            const issues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 50,
+            });
+            const existing = issues.data.find(
+              (i) => !i.pull_request && i.title.startsWith('Upstream OpenScope-2C53T update available')
+            );
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                title,
+                body,
+              });
+              core.info(`Updated existing issue #${existing.number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              });
+              core.info(`Created issue #${created.data.number}`);
+            }

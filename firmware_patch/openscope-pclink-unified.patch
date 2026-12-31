@@ -1,8 +1,8 @@
 diff --git a/firmware/Makefile b/firmware/Makefile
-index 24d51b6..bdf6756 100644
+index 5dce2ab..60c067c 100644
 --- a/firmware/Makefile
 +++ b/firmware/Makefile
-@@ -1364,6 +1364,28 @@ guest-coldtrace-meter: CFLAGS += -DGUEST_BUILD -DFPGA_WARM_HANDOFF_TEST=1 -DFPGA
+@@ -1366,6 +1366,28 @@ guest-coldtrace-meter: CFLAGS += -DGUEST_BUILD -DFPGA_WARM_HANDOFF_TEST=1 -DFPGA
  guest-coldtrace-meter: LDSCRIPT = ld/at32f403a_guest.ld
  guest-coldtrace-meter: clean all
  
@@ -102,7 +102,7 @@ index 8cfb0d0..fc2d98e 100644
  /* Actions (ACTION payload [u8 action][u8 arg]). */
  #define ESP_ACT_METER_RESET     0x01    /* clear min/max/avg; arg 0 */
 diff --git a/firmware/src/drivers/fpga.c b/firmware/src/drivers/fpga.c
-index dc5d991..6e40110 100644
+index 8ef235e..60c6720 100644
 --- a/firmware/src/drivers/fpga.c
 +++ b/firmware/src/drivers/fpga.c
 @@ -2713,23 +2713,27 @@ static void fpga_meter_poll_task(void *pv)
@@ -158,7 +158,7 @@ index dc5d991..6e40110 100644
  /* NOTE: deliberately OUTSIDE the FPGA_WARM_HANDOFF_TEST guard below. The debug
   * shell references these unconditionally, so guarding them broke `make guest`
   * at link time (caught 2026-08-17). The state is two bytes; the guarded part is
-@@ -7418,7 +7434,14 @@ static void fpga_apply_meter_transition(uint8_t submode, bool wake_preamble)
+@@ -7479,7 +7495,14 @@ static void fpga_apply_meter_transition(uint8_t submode, bool wake_preamble)
      planned_gpio = fpga_meter_mux_gpio_mask_from_state(&planned_mux);
      tx_before = fpga.tx_count;
      frame_before = fpga.frame_count;
@@ -175,7 +175,7 @@ index dc5d991..6e40110 100644
      fpga_scope_delay_ms(plan.settle_ms);
      fpga_meter_wait_for_soc(frame_before);
 diff --git a/firmware/src/drivers/fpga.h b/firmware/src/drivers/fpga.h
-index 42f77b2..a93189a 100644
+index 53af47b..cdfb6bd 100644
 --- a/firmware/src/drivers/fpga.h
 +++ b/firmware/src/drivers/fpga.h
 @@ -1113,6 +1113,7 @@ void    fpga_apply_channel_routing(void);
@@ -187,10 +187,10 @@ index 42f77b2..a93189a 100644
  
  void    fpga_acq_rearm_set(bool on);
 diff --git a/firmware/src/drivers/usb_debug.c b/firmware/src/drivers/usb_debug.c
-index 4a90fc7..6bf9223 100644
+index d6568d7..8b28a2b 100644
 --- a/firmware/src/drivers/usb_debug.c
 +++ b/firmware/src/drivers/usb_debug.c
-@@ -8943,7 +8943,13 @@ static const char shell_banner[] =
+@@ -8974,7 +8974,13 @@ static const char shell_banner[] =
   * at 0xAA and hands everything else to shell_feed() unchanged (§3.2). */
  /* 30 chars ("OpenScope Oct  1 2026 04:59:12"): fits the protocol's version field
   * whole, so two builds a minute apart stay distinguishable. */
@@ -204,7 +204,7 @@ index 4a90fc7..6bf9223 100644
  
  static void remote_status(esp_status_snapshot_t *st)
  {
-@@ -8965,9 +8971,10 @@ static void remote_status(esp_status_snapshot_t *st)
+@@ -8996,9 +9002,10 @@ static void remote_status(esp_status_snapshot_t *st)
  static esp_meter_result_t remote_meter(esp_meter_snapshot_t *m)
  {
      meter_reading_t r;                      /* ~150 B on this task's stack */
@@ -219,7 +219,7 @@ index 4a90fc7..6bf9223 100644
      if (!meter_data_snapshot(&r) || !r.valid)
          return ESP_METER_NOT_READY;
 diff --git a/firmware/src/main.c b/firmware/src/main.c
-index 2352e24..7e3f216 100644
+index 412c4f2..6edabc4 100644
 --- a/firmware/src/main.c
 +++ b/firmware/src/main.c
 @@ -108,6 +108,7 @@ volatile bool          ui_modal_active = false;
@@ -230,7 +230,7 @@ index 2352e24..7e3f216 100644
  
  #define STARTUP_SETTINGS_ADDR     0x080FF800u
  #define STARTUP_SETTINGS_MAGIC    0x3243534Fu  /* "OSC2", little-endian */
-@@ -562,6 +563,11 @@ static void vDisplayTask(void *pvParameters)
+@@ -566,6 +567,11 @@ static void vDisplayTask(void *pvParameters)
               * measurement was taken with the far end switched off. Bench A/B/A
               * 2026-08-17: HIGH -> 276 bytes returned, LOW -> 0, HIGH -> 276. */
              fpga_set_meter_mux(current_mode == MODE_MULTIMETER);
@@ -243,7 +243,7 @@ index 2352e24..7e3f216 100644
                  scope_entered_frame = frame;
                  ui_popup_overlay_cancel();    /* scope popups are the scope's own */
 diff --git a/firmware/src/tasks/input_handler.c b/firmware/src/tasks/input_handler.c
-index 10f60dc..6c24379 100644
+index b48329e..0c11cc1 100644
 --- a/firmware/src/tasks/input_handler.c
 +++ b/firmware/src/tasks/input_handler.c
 @@ -103,11 +103,28 @@ void input_enter_mode(device_mode_t m)
@@ -288,7 +288,7 @@ index 10f60dc..6c24379 100644
  }
  
 diff --git a/firmware/src/tasks/remote_ops.c b/firmware/src/tasks/remote_ops.c
-index 8f577b0..db85f7e 100644
+index 8f577b0..74ff249 100644
 --- a/firmware/src/tasks/remote_ops.c
 +++ b/firmware/src/tasks/remote_ops.c
 @@ -43,6 +43,9 @@
@@ -301,13 +301,14 @@ index 8f577b0..db85f7e 100644
  #include "meter_autoselect.h"
  #include "settings_store.h"
  #include "at32f403a_407.h"
-@@ -230,12 +233,39 @@ void remote_state(esp_state_writer_t *w)
+@@ -230,12 +233,40 @@ void remote_state(esp_state_writer_t *w)
                                                     * SCOPE_CAL_COUNTS_PER_DIV * 1000.0f)
                                : 0);
          esp_state_put_int(w, (uint8_t)(base + ESP_KEY_CH_VDIV_TIER), (int32_t)tier);
 +#ifdef FEATURE_PCLINK
 +        if (scope_zero_from_page(c)) {
-+            esp_state_put_f32(w, (uint8_t)(base + ESP_KEY_CH_ZERO), (float)SCOPE_ZERO_RECORD);
++            esp_state_put_f32(w, (uint8_t)(base + ESP_KEY_CH_ZERO),
++                              (float)(SCOPE_ZERO_RECORD + fpga_vpos_get(c)));
 +        }
 +#endif
      }
@@ -341,7 +342,7 @@ index 8f577b0..db85f7e 100644
  }
  
  /* ─── input-task side: what the buttons do, by value ──────────────── */
-@@ -474,7 +504,9 @@ static esp_apply_result_t apply_param(uint8_t key, const esp_value_t *v)
+@@ -474,7 +505,9 @@ static esp_apply_result_t apply_param(uint8_t key, const esp_value_t *v)
      /* -- meter ------------------------------------------------------ */
      case ESP_KEY_METER_FUNCTION:
          if (!in_range(i, 0, METER_SUBMODE_COUNT - 1)) return ESP_APPLY_BAD_ARG;
@@ -352,7 +353,7 @@ index 8f577b0..db85f7e 100644
          meter_function_select((uint8_t)i);
          return ESP_APPLY_OK;
      case ESP_KEY_METER_LAYOUT:
-@@ -484,16 +516,58 @@ static esp_apply_result_t apply_param(uint8_t key, const esp_value_t *v)
+@@ -484,16 +517,58 @@ static esp_apply_result_t apply_param(uint8_t key, const esp_value_t *v)
          return ESP_APPLY_OK;
      case ESP_KEY_METER_REL:
          if (!is_bool(i)) return ESP_APPLY_BAD_ARG;
@@ -413,7 +414,7 @@ index 8f577b0..db85f7e 100644
      default:
          return ESP_APPLY_UNKNOWN;
      }
-@@ -504,7 +578,9 @@ static esp_apply_result_t apply_action(uint8_t action, uint8_t arg)
+@@ -504,7 +579,9 @@ static esp_apply_result_t apply_action(uint8_t action, uint8_t arg)
      (void)arg;
      switch (action) {
      case ESP_ACT_METER_RESET:
@@ -425,7 +426,7 @@ index 8f577b0..db85f7e 100644
          return ESP_APPLY_OK;
      case ESP_ACT_SETTINGS_SAVE:
 diff --git a/firmware/src/ui/scope_ui.c b/firmware/src/ui/scope_ui.c
-index 67286a8..cee302e 100644
+index 088ca9c..22c455e 100644
 --- a/firmware/src/ui/scope_ui.c
 +++ b/firmware/src/ui/scope_ui.c
 @@ -30,6 +30,7 @@
@@ -436,7 +437,7 @@ index 67286a8..cee302e 100644
  #include "FreeRTOS.h"   /* pvPortMalloc — the X-Y snapshot buffers */
  #include "task.h"       /* xTaskGetTickCount — the out-of-scope popup overlay */
  #include "scope_trigger.h"
-@@ -2318,6 +2319,21 @@ void draw_scope_screen(uint32_t frame)
+@@ -2337,6 +2338,21 @@ void draw_scope_screen(uint32_t frame)
      scope_dbg_strip_dirty = 1;   /* the :1050-style full clear wiped 180-224 */
      draw_scope_debug(th);
  #endif
@@ -458,7 +459,7 @@ index 67286a8..cee302e 100644
  }
  
  /* ═══════════════════════════════════════════════════════════════════
-@@ -2553,6 +2569,21 @@ void draw_scope_live_frame(void)
+@@ -2572,6 +2588,21 @@ void draw_scope_live_frame(void)
      /* Keep the counters moving; opaque fixed-width lines, no strip refill. */
      draw_scope_debug(th);
  #endif
