@@ -18,7 +18,7 @@
 
 <p align="center">
   <b><a href="#telepítés-windows-macos-linux">Telepítés</a></b> ·
-  <b><a href="#mit-tud-a-rendszer">Funkciók</a></b> ·
+  <b><a href="#a-kezelőfelület-és-a-plusz-oszcilloszkóp-funkciók">Kezelőfelület &amp; Szkóp extrák</a></b> ·
   <b><a href="#fej-kalibrálás--erősítő-bemérés">Fej kal. &amp; Erősítő bemérés</a></b> ·
   <b><a href="#firmware-flashelés">Firmware frissítés</a></b> ·
   <b><a href="#elektromos-biztonság">Biztonság</a></b> ·
@@ -38,9 +38,9 @@ A **FNIRSI 2C53T** ár-érték arányban szuper kis kézi műszer, a [`DavidClaw
 Munkapadon viszont még mindig hiányzott belőle pár dolog, ami egy komolyabb asztali szkópban alap:
 - **Gyárilag USB-n csak képernyőmentést lehet lehúzni** — nincs élő nézet PC-n, nincs távvezérlés, nincs hosszabb adatmentés.
 - **Mindig választani kellett egy módot** — vagy szkópoztál, *vagy* multimétereztél, *vagy* a jelgenerátort állítottad.
-- **Nem volt fej-kalibráló segéd**, sem protokoll-dekóder, sem kényelmes **erősítő bemérő** (Bode-görbe, RMS teljesítmény, klippelés).
+- **Nem voltak PC-s kurzorok, matek csatornák, zajszűrés, fej-kalibráló segéd vagy protokoll-dekóderek**, sem kényelmes **erősítő bemérő** (Bode-görbe, RMS teljesítmény, klippelés).
 
-Az **OpenScope-2C53T PC-Link Cockpit** pont ezeket teszi bele. Egyetlen USB-C kábellel rádugod a gépre, és a 2C53T **valódi, egyidejű 3-az-1-ben műszerré** válik: egyszerre fut a 2 csatornás oszcilloszkóp, a galvanikusan leválasztott 12-funkciós multiméter és a jelgenerátor — egy 60 FPS-es, kétnyelvű (**HU ⇄ EN**) webes felületen, amit akár tabletről vagy telefonról is nézhetsz WiFi-n.
+Az **OpenScope-2C53T PC-Link Cockpit** pont ezeket teszi bele. Egyetlen USB-C kábellel rádugod a gépre, és a 2C53T **valódi, egyidejű 3-az-1-ben műszerré** válik: egyszerre fut a 2 csatornás oszcilloszkóp, a galvanikusan leválasztott 12-funkciós multiméter és a jelgenerátor — egy 60 FPS-es, kétnyelvű (**HU ⇄ EN**) felületen, amit a felső sávból 1 kattintással (**`📶 WiFi`**) meg is oszthatsz telefonra vagy tabletre.
 
 > [!WARNING]
 > **Kizárólag FNIRSI 2C53T-hez!** Ne flasheld 2C23T-re, 2C53P-re vagy más típusra.
@@ -49,21 +49,42 @@ Az **OpenScope-2C53T PC-Link Cockpit** pont ezeket teszi bele. Egyetlen USB-C k�
 
 ---
 
-## Mit tud a rendszer?
+## A kezelőfelület és a plusz oszcilloszkóp-funkciók
 
-### Egyesített egyedi firmware (a kész `.bin` már bent van a [`firmware_bin/`](firmware_bin/) mappában)
-- **Nyílt FPGA (`ownfpga`) + teljes 12-funkciós multiméter** egyetlen buildben — megkapod a `Peak Detect`, `Average`, hardveres él-trigger és széles trigger-pozíció extrákat úgy, hogy a multiméter minden funkciója megmarad.
-- **Egyidejű Szkóp + Leválasztott Multiméter:** Kapcsolható magán a műszeren (`Settings → Oscilloscope → Dual DMM`) és PC-ről is. Szkóp módban is életben tartja a leválasztott `SD7502` multimétert (`USART2`) a CH1/CH2 relék megzavarása nélkül, és a kis LCD-n is mutatja az élő értéket.
-- **Párhuzamos Jelgenerátor (`GEN`):** USB-ről bármikor állíthatod a jelalakot, frekvenciát, amplitúdót és kitöltést, miközben a szkópon rögtön látod a jelet.
-- **Gyári 0 V nullpont export:** A PC pontosan tudja a két csatorna valós 0 V szintjét a pontos DC mérésekhez.
+<p align="center">
+  <img src="docs/images/cockpit-scope-extras.png" alt="Plusz oszcilloszkóp funkciók: külön eltolt CH1/CH2 görbék, lila CH1-CH2 Matek görbe, húzható T1/T2 és V1/V2 kurzorok, DSP zajszűrés és élő FFT" width="100%">
+</p>
 
-### Élő PC-Link Cockpit felület (`openscope_pclink/`)
-- **60 FPS oszcilloszkóp:** Bal szélen egérrel húzható `CH1`/`CH2` 0 V-os nyilak (dupla kattintással középre, plusz `Középre` / `Szét ±2` gyorsgombok), csatornánként független `X 1×–16×` nagyítás, egérgörgős időalap-zoom, pontos hardveres trigger-szint húzás + `0 V` / `50%` gombok, `Δt / 1/Δt / ΔV` kurzorok, Matek (`CH1 − CH2`, `CH1 + CH2`, `CH1 × CH2`) és élő FFT spektrum (dBV + csúcsfrekvencia + THD%).
-- **Mindig látható Multiméter kártya:** Nagy, messziről is olvasható számok, `HOLD` / `REL` / `RST`, élő mini trendgrafikon és 1 kattintásos teljes képernyős nézet.
-- **5 szoftveres protokoll-dekóder:** **CAN 2.0A/B** (125k–1M bit-destuffing + CRC-15), **LIN 1.3/2.x**, **UART**, **I2C** és **SPI**.
-- **Szinkron felvétel & visszajátszás:** Rögzíti a szkóp + DMM adatokat lemezre, idővonalon visszatekerhető, és exportálható **CSV / NPZ / PNG** formátumba.
-- **1 kattintásos WiFi / LAN megosztás (`📶 WiFi`):** Bármikor ki-be kapcsolható közvetlenül a felső sávból, ha telefonról vagy tabletről is néznéd/vezérelnéd azonos WiFi-n (a megjelenő `http://192.168.x.x:8765` címre kattintva vágólapra másolja). Kikapcsoláskor a hálózati port azonnal bezáródik.
-- **Műszer nélkül is kipróbálható:** Indítsd `--demo` kapcsolóval, és minden nézetet rögtön végigkattinthatsz.
+A felület úgy épül fel, mint egy igazi asztali labor-oszcilloszkóp — minden fontos beállítás közvetlenül egérrel vagy egy kattintással kézre áll:
+
+### 1. Interaktív 60 FPS Oszcilloszkóp vászon & extrák
+- **Közvetlen egérrel húzható vezérlés a képen:**
+  - A bal szélen lévő sárga **`1`** és kék **`2`** 0 V-os nyilakat szabadon húzhatod fel-le (dupla kattintással azonnal középre áll, vagy a **`Középre`** / **`Szét ±2`** gombokkal egy mozdulattal szétválaszthatod a két jelet).
+  - A jobb szélen lévő **`T`** trigger-nyíl pontosan a hardveres trigger-szintet állítja, élő volt-kijelzéssel (**`0 V`** és **`50%`** gyorsgombokkal, visszaugrás-védelemmel).
+  - **Egérgörgős időalap-zoom** közvetlenül a szkóp képén (`200 ns/div` – `50 ms/div` gyári 1-2-5 léptékben).
+- **Csatornánként független X-Zoom (`X 1×` – `16×`):** A *Csatornák* kártyában külön nagyíthatsz vízszintesen a CH1-re és a CH2-re, miközben a hardver mindkét csatornát egyszerre, fázishelyesen rögzíti.
+- **Interaktív kurzorok (`T1 / T2` és `V1 / V2`):** A **`Kurzorok`** pipával megjelenő szaggatott vonalakat egérrel húzhatod a hullámformán — a felső sáv azonnal számolja a **`Δt`**, **`1/Δt` (Hz)** és **`ΔV`** értékeket.
+- **Élő Matek csatorna (`SUB / ADD / MUL`):** Lila színnel rajzolja a **`CH1 − CH2`** (differenciál / hidalt BTL), `CH2 − CH1`, `CH1 + CH2` vagy `CH1 × CH2` görbét saját `Vpp / Vrms / Vavg` mérősávval.
+- **3 lépcsős Zajszűrés és kijelzés-stabilizálás (`Zajszűrés` sor):**
+  - **Fázishű DSP Aluláteresztő szűrő (`Ki` / `Enyhe` / `Közepes` / `Erős`):** 3-, 5- és 9-pontos szimmetrikus szűrő, ami kisimítja a 8-bites ADC kvantálási zaját az élek eltolása nélkül.
+  - **PC-s többképkockás átlagolás (`Avg 1× / 4× / 8× / 16×`):** Periodikus jeleknél $\sqrt{N}$-nel csökkenti a véletlen zajt (léptékváltáskor automatikusan törli a puffert, így sosem kenődik el a kép).
+  - **Adaptív számkijelzés-stabilizálás (`✓ Stabil`):** Megszünteti a `Vpp / Vrms / Vavg / Freq / Duty` idegesítő villogását, de ha új mérőpontra érinted a szondát (>28% ugrás), késleltetés nélkül azonnal ráugrik.
+  - **Hardveres FPGA mintavétel (`Acquire`):** Élőben kapcsolható **`Normal`**, **`Peak Detect`** (elkapja a rövid tűimpulzusokat is) és **`Average`** a nyílt FPGA-ban.
+
+### 2. Felső vezérlősáv — Rögzítés, Export & 1 kattintásos WiFi
+- **`RUN / STOP`, `SINGLE`, `AUTO`** + **`Szkóp + DMM`** egyidejű üzemmód kapcsoló.
+- **`● Felvétel` & `Felvételek`:** Szinkronban menti lemezre a szkóp képkockákat és a multiméter méréseit, idővonalon visszatekerhető, és exportálható **CSV / NPZ / DMM CSV** formátumba — plusz 1 kattintásos **`PNG`** képmentés.
+- **`📶 WiFi` (1 kattintásos hálózati megosztás):** Újraindítás nélkül megnyitja a helyi hálózati címedet (pl. `http://192.168.x.x:8765`), rákattintva vágólapra másolja, így telefonról vagy tabletről is élőben nézheted/vezérelheted azonos WiFi-n. Kikapcsoláskor a LAN port azonnal bezáródik.
+- **`Demo` & `HU ⇄ EN`:** Műszer nélkül is végigpróbálható minden nézet, és élőben váltható a magyar/angol nyelv.
+
+### 3. Jobb oldali műszerfal — Mindig kéznél lévő 3-az-1-ben
+- **Leválasztott Multiméter kártya (`SD7502`):** Nagy, messziről is olvasható számok, `HOLD` / `REL` / `RST`, élő `Min / Max`, zöld **`TREND`** grafikon, mind a 11–12 mérési mód élőben kapcsolható szkópozás közben is, plusz 1 kattintásos **teljes képernyős DMM** nézet.
+- **Csatornák / Időalap & Trigger / Jelgenerátor (`GEN`):** Teljes távvezérlés minden csatornabeállításra, triggerre (mód, él, szint, X-pozíció) és a párhuzamosan futó beépített jelgenerátorra (`Sine`, `Square`, `Triangle`, `Sawtooth`, `Pulse`, `Noise`, `25 kHz`-ig, `3.3 Vpp`-ig).
+
+### 4. Lenyitható alsó elemző panel (4 fül)
+- **`FFT Spectrum`:** Élő dBV spektrum (`Hann`, `Hamming`, `Blackman`, `Rect`) CH1-re, CH2-re vagy Matekra, pontos csúcsfrekvenciával és közelítő THD%-kal.
+- **`Protokoll-dekóder`:** 5 szoftveres dekóder időbélyegzett táblázattal — **CAN 2.0A/B** (125k–1M bit-destuffing + CRC-15), **LIN 1.3/2.x**, **UART**, **I2C** és **SPI**.
+- **`Erősítő bemérés`** és **`Fej kalibrálás`** — lásd lentebb! *(A `⤢` gombbal nagyítható, teljes képernyőn pedig a szkóp kép felfelé összehúzódik, hogy semmi ne csússzon le.)*
 
 ---
 
@@ -72,7 +93,16 @@ Az **OpenScope-2C53T PC-Link Cockpit** pont ezeket teszi bele. Egyetlen USB-C k�
 | 1 kattintásos Fej kalibrálás (`Fej kalibrálás`) | Erősítő bemérés (`Erősítő bemérés`) |
 |---|---|
 | ![Élő fej kalibrálás nagyított sarok-összehasonlítással és útmutatóval](docs/images/cockpit-probe-cal.png) | ![Erősítő bemérés 20 Hz - 20 kHz Bode görbével, RMS teljesítménnyel, DC offsettel és slew rate-tel](docs/images/cockpit-amp-bench.png) |
-| Automatikusan bekapcsolja a beépített **1 kHz / 3.0 Vpp** négyszögjelet (`GEN`) és beállítja a szkópot. Élőben nagyítva mutatja a szonda felfutó sarkát az ideális négyszögjelhez képest, kiemeli az **Alul / Optimális / Túlkompenzált** állapotot, szól ha az **1× / 10× kapcsoló** nem egyezik, tud 0 V nullpont-ellenőrzést, kilépéskor pedig visszaállít mindent. | Bármilyen erősítőhöz (**sima egyvégű `CH1`/`CH2`** és **hidalt `BTL: CH1 − CH2`** mód is): automata **20 Hz – 20 kHz Bode-sweep** (`-3 dB` határfrekvenciák és egyenesség), élő és ramp **RMS teljesítmény** (`8 / 4 / 2 / 1 Ω`, `1% / 10%` klippelés figyelés), valós hatásfok (`η %`) a leválasztott DMM-mel, kimeneti DC offset, 1 kHz Slew Rate és **1 kattintásos nyomtatható HTML/SVG jegyzőkönyv**. |
+| Automatikusan bekapcsolja a beépített **1 kHz / 3.0 Vpp** négyszögjelet (`GEN`) és beállítja a szkópot. Mindig a nyers, szűretlen élen méri és nagyítva mutatja a szonda sarkát az ideális négyszögjelhez képest, kiemeli az **Alul / Optimális / Túlkompenzált** állapotot, szól ha az **1× / 10× kapcsoló** nem egyezik, tud 0 V nullpont-ellenőrzést, kilépéskor pedig visszaállít mindent. | Bármilyen erősítőhöz (**sima egyvégű `CH1`/`CH2`** és **hidalt `BTL: CH1 − CH2`** mód is): automata **20 Hz – 20 kHz Bode-sweep** (`-3 dB` határfrekvenciák és egyenesség), élő és ramp **RMS teljesítmény** (`8 / 4 / 2 / 1 Ω`, `1% / 10%` klippelés figyelés), valós hatásfok (`η %`) a leválasztott DMM-mel, kimeneti DC offset, 1 kHz Slew Rate és **1 kattintásos nyomtatható HTML/SVG jegyzőkönyv**. |
+
+---
+
+## Egyesített egyedi firmware (`firmware_bin/` & `firmware_patch/`)
+
+Minden a saját egyesített `OpenScope-2C53T` firmware buildünkre épül (a kész, SHA-256-tal ellenőrzött `.bin` fájlok már benne vannak a repóban):
+- **Nyílt FPGA (`ownfpga`) + teljes 12-funkciós multiméter** egyetlen binárisban.
+- **Egyidejű Szkóp + Leválasztott DMM:** Szkóp módban is életben tartja a `PC11` + `USART2` ágat a CH1/CH2 relék megzavarása nélkül, és a 2C53T LCD-jén is mutat egy kompakt élő DMM kijelzést.
+- **Párhuzamos távoli Jelgenerátor (`GEN`)** + **gyári 0 V nullpont export**.
 
 ---
 
@@ -80,11 +110,14 @@ Az **OpenScope-2C53T PC-Link Cockpit** pont ezeket teszi bele. Egyetlen USB-C k�
 
 Csak **Python 3.10+** kell hozzá. A GPL-3.0-s OpenScope protokoll (`openscope/`) már be van csomagolva — nem kell külön semmi mást klónozni.
 
+> [!NOTE]
+> **Platform teszteltség:** Jelenleg **Linuxon** van élesben, valódi FNIRSI 2C53T hardveren letesztelve. A **Windows** és **macOS** telepítő-, indító- és flashelő szkriptek elkészültek és az automata CI tesztek lefutnak rajtuk, **de fizikai Windows és macOS gépen még nincsenek tesztelve** — ha kipróbálod, minden visszajelzést szívesen fogadunk!
+
 ### Windows (10 / 11)
 1. Telepítsd a [Python 3.10+](https://www.python.org/downloads/) csomagot — mindenképp pipáld be az **"Add Python to PATH"** jelölőnégyzetet!
 2. Klónozd a repót, vagy töltsd le ZIP-ben és csomagold ki.
 3. Kattints duplán az **`install_windows.bat`** fájlra — létrehozza a `.venv` környezetet, feltelepíti a függőségeket, és kiteszi az **OpenScope-2C53T PC-Link** ikont az Asztalra.
-4. Indítás az asztali ikonnal vagy a **`start_windows.bat`** fájllal *(WiFi-s tabletes nézethez: `start_windows.bat --lan`, hardver nélkül: `--demo`)*.
+4. Indítás az asztali ikonnal vagy a **`start_windows.bat`** fájllal *(a WiFi megosztást bármikor kapcsolhatod a felületről a `📶 WiFi` gombbal; hardver nélkül: `--demo`)*.
 
 > [!TIP]
 > Windows 10 és 11 alapból felismeri az Artery AT32 Virtual COM Portot (`VID:2E3C PID:5740`) a beépített `usbser.sys` driverrel — nem kell külön USB drivert vadászni.
@@ -95,7 +128,7 @@ Csak **Python 3.10+** kell hozzá. A GPL-3.0-s OpenScope protokoll (`openscope/`
    ```bash
    chmod +x install_macos.command start_macos.command flash_macos.command
    ```
-3. Dupla kattintás az **`install_macos.command`**-ra, majd indítás a **`start_macos.command`** fájllal *(WiFi mód: `./start_macos.command --lan`)*.
+3. Dupla kattintás az **`install_macos.command`**-ra, majd indítás a **`start_macos.command`** fájllal.
 
 ### Linux (Ubuntu / Pop!_OS / Debian / Arch / Fedora)
 ```bash
@@ -105,7 +138,11 @@ chmod +x install_linux.sh start_linux.sh flash_linux.sh
 ./install_linux.sh
 ```
 - Ha a telepítő kéri, egyszer add hozzá magad a `dialout` csoporthoz (`sudo usermod -aG dialout $USER`, majd kijelentkezés/bejelentkezés) a `sudo` nélküli USB-hozzáféréshez.
-- Indítás az alkalmazás-menüből (**OpenScope-2C53T PC-Link**) vagy `./start_linux.sh` (`--lan` WiFi/tablethez, `--demo` műszer nélkül).
+- Indítás az alkalmazás-menüből (**OpenScope-2C53T PC-Link**) vagy `./start_linux.sh` (`--demo` műszer nélkül).
+- Ha a **`📶 WiFi`** módot használod és a Linux tűzfal (`ufw`) megfogja a telefonod/tableted, egyszer engedélyezd a `8765`-ös portot:
+  ```bash
+  sudo ufw allow 8765/tcp comment "OpenScope-2C53T PC-Link WiFi"
+  ```
 
 ---
 

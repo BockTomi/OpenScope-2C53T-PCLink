@@ -18,7 +18,7 @@
 
 <p align="center">
   <b><a href="#quick-start-windows-macos-linux">Install</a></b> ·
-  <b><a href="#what-it-can-do">What it does</a></b> ·
+  <b><a href="#inside-the-interface--extra-scope-features">Interface &amp; Scope Extras</a></b> ·
   <b><a href="#probe-calibration--amplifier-benchmark">Probe Cal &amp; Amp Bench</a></b> ·
   <b><a href="#flashing-the-firmware">Firmware Flash</a></b> ·
   <b><a href="#electrical-safety">Safety</a></b> ·
@@ -38,9 +38,9 @@ The **FNIRSI 2C53T** is a remarkably capable little 3-in-1 handheld, and [`David
 Still, on a real workbench you quickly miss a few things that desktop instruments take for granted:
 - **On stock USB**, you can only pull static screenshots — no live waveforms, no PC control, no long recordings.
 - **You had to pick one tool at a time** — either the oscilloscope *or* the multimeter *or* the signal generator.
-- **No built-in probe compensation assistant**, no protocol decoders, and no easy way to run an automated **amplifier Bode sweep & RMS power test**.
+- **No PC-side cursors, math, noise filtering, probe compensation helper, or protocol decoders**, and no easy way to run an automated **amplifier Bode sweep & RMS power test**.
 
-**OpenScope-2C53T PC-Link Cockpit** fixes all of that. Plug in a single USB-C cable and your 2C53T becomes a **real simultaneous 3-in-1 benchtop workstation**: live 2-channel oscilloscope, galvanically isolated 12-function multimeter, and signal generator — all running at the same time on a clean 60 FPS dashboard (with instant **EN ⇄ HU** switching and optional WiFi viewing on a phone or tablet).
+**OpenScope-2C53T PC-Link Cockpit** fixes all of that. Plug in a single USB-C cable and your 2C53T becomes a **real simultaneous 3-in-1 benchtop workstation**: live 2-channel oscilloscope, galvanically isolated 12-function multimeter, and signal generator — all running at the same time on a clean 60 FPS dashboard (with instant **EN ⇄ HU** switching and a 1-click **`📶 WiFi`** button for viewing/controlling from a phone or tablet).
 
 > [!WARNING]
 > **For the FNIRSI 2C53T only.** Never flash these binaries to a 2C23T, 2C53P, or any other model.
@@ -49,21 +49,42 @@ Still, on a real workbench you quickly miss a few things that desktop instrument
 
 ---
 
-## What it can do
+## Inside the Interface & Extra Scope Features
 
-### Unified custom firmware (prebuilt `.bin` included in [`firmware_bin/`](firmware_bin/))
-- **Open-source FPGA (`ownfpga`) + full 12-function multimeter** in a single build — you get `Peak Detect`, `Average`, hardware edge triggering, wide horizontal trigger positioning, and fast re-arm without giving up any multimeter range.
-- **Simultaneous Scope + Isolated DMM:** Toggleable directly from the 2C53T (`Settings → Oscilloscope → Dual DMM`) or from the PC top bar. Keeps the isolated `SD7502` multimeter alive over `USART2` while the oscilloscope runs — without disturbing CH1/CH2 relays — and even shows a compact live DMM readout on the handheld LCD.
-- **Simultaneous Signal Generator (`GEN`):** Control waveform, frequency, amplitude, and duty cycle over USB while watching the result live on CH1/CH2.
-- **True 0 V calibration export:** Sends the factory zero-point per channel so DC measurements on PC stay accurate.
+<p align="center">
+  <img src="docs/images/cockpit-scope-extras.png" alt="Extra scope features: draggable CH1/CH2 offsets, purple CH1-CH2 Math trace, interactive T1/T2 and V1/V2 cursors, DSP noise filter, and live FFT" width="100%">
+</p>
 
-### Live PC-Link Cockpit (`openscope_pclink/`)
-- **60 FPS Oscilloscope:** Drag CH1/CH2 ground arrows directly on the left edge (double-click to center, or use `Center` / `Split ±2`), independent per-channel `X 1×–16×` zoom, mouse-wheel Timebase zoom, smooth hardware-mapped Trigger Level dragging + `0 V` / `50%` shortcuts, `Δt / 1/Δt / ΔV` cursors, Math (`CH1 − CH2`, `CH1 + CH2`, `CH1 × CH2`), and live FFT spectrum (dBV + peak frequency + coarse THD%).
-- **Always-Visible Multimeter Card:** Big readable digits, `HOLD` / `REL` / `RST`, live mini trend graph, and a 1-click fullscreen view.
-- **5 Software Protocol Decoders:** **CAN 2.0A/B** (125k–1M with bit-destuffing & CRC-15), **LIN 1.3/2.x**, **UART**, **I2C**, and **SPI**.
-- **Session Recording & Offline Replay:** Record synchronized oscilloscope frames and multimeter readings to disk, scrub through the timeline later, or export to **CSV / NPZ / PNG**.
-- **1-Click WiFi / LAN Sharing (`📶 WiFi`):** Toggle network sharing directly from the top bar whenever you want to view or control the instrument from a phone or tablet on the same WiFi (click the displayed `http://192.168.x.x:8765` pill to copy). When turned off, the LAN port is closed immediately.
-- **Try without hardware:** Run with `--demo` to explore every screen right away.
+The Cockpit is laid out like a real benchtop scope so everything you touch frequently is one click or drag away:
+
+### 1. Interactive 60 FPS Oscilloscope Canvas
+- **Direct On-Canvas Dragging:**
+  - Drag the **`1`** and **`2`** ground arrows on the left edge up or down to position CH1/CH2 vertically (double-click any arrow to snap back to `0 V`, or hit **`Center`** / **`Split ±2`**).
+  - Drag the yellow **`T`** trigger handle on the right edge to set the exact hardware trigger voltage (with **`0 V`** and **`50%`** auto-mid shortcuts and anti-snapback protection).
+  - **Mouse-wheel zoom** right over the waveform to step through the hardware 1-2-5 Timebase (`200 ns/div` to `50 ms/div`).
+- **Independent Per-Channel X-Zoom (`X 1×` – `16×`):** Zoom CH1 and CH2 horizontally independently in the Channels card while the hardware keeps both channels captured simultaneously and phase-locked.
+- **Interactive Cursors (`T1 / T2` & `V1 / V2`):** Toggle **`Cursors`** in the measurement strip and drag the vertical/horizontal dashed lines directly on the signal for live **`Δt`**, **`1/Δt` (Hz)**, and **`ΔV`** readouts.
+- **Live Math Channel (`SUB / ADD / MUL`):** Plot **`CH1 − CH2`** (differential / bridged BTL), `CH2 − CH1`, `CH1 + CH2`, or `CH1 × CH2` in purple with its own live `Vpp / Vrms / Vavg` strip.
+- **3-Layer Noise Filtering & Readout Stabilization (`Filter` row):**
+  - **Zero-phase DSP Low-Pass (`Off / Light / Medium / Strong`):** 3-, 5-, and 9-tap symmetric filters smooth out 8-bit ADC quantization hash without shifting edges.
+  - **PC Multi-Frame Averaging (`Avg 1× / 4× / 8× / 16×`):** Drops random noise by $\sqrt{N}$ on triggered periodic signals (automatically resets on scale/timebase change so traces never smear).
+  - **Adaptive Readout Smoothing (`✓ Smooth`):** Stops `Vpp / Vrms / Vavg / Freq / Duty` from flickering 30 times a second, while snapping instantly if you probe a different voltage (>28% jump).
+  - **Hardware FPGA Acquisition (`Acquire`):** Switch live between **`Normal`**, **`Peak Detect`** (catches narrow glitches), and **`Average`** right in the open-source FPGA.
+
+### 2. Top Toolbar — Control, Recording & 1-Click WiFi
+- **`RUN / STOP`, `SINGLE`, `AUTO`** + **`Scope + DMM`** simultaneous mode toggle.
+- **`● Record` & `Recordings`:** Captures synchronized oscilloscope frames + multimeter samples to disk with timeline scrubbing replay and **CSV / NPZ / DMM CSV** export, plus 1-click **`PNG`** screenshot export.
+- **`📶 WiFi` (1-Click LAN Sharing):** Dynamically opens your local network interface (e.g. `http://192.168.x.x:8765`) with a clickable copy-to-clipboard badge so you can view and control the scope from a phone or tablet on the same WiFi. Turning it off immediately closes the LAN port.
+- **`Demo` & `EN ⇄ HU`:** Try the whole Cockpit without hardware, and switch between English and Hungarian live.
+
+### 3. Right Sidebar — Always-On 3-in-1 Controls
+- **Isolated Multimeter Card (`SD7502`):** Large high-contrast digits, `HOLD` / `REL` / `RST`, live `Min / Max`, green **`TREND`** graph, live mode switching (`DC V`, `AC V`, `mA`, `A`, `Ω`, `Continuity`, `Diode`, `Capacitance`, `Temp`) even while scoping, plus a 1-click **Fullscreen DMM** view.
+- **Channels & Math / Timebase & Trigger / Signal Generator (`GEN`):** Full remote control of every channel setting, trigger mode/edge/level/X-position, and the simultaneous built-in Signal Generator (`Sine`, `Square`, `Triangle`, `Sawtooth`, `Pulse`, `Noise` up to `25 kHz` / `3.3 Vpp`).
+
+### 4. Collapsible Bottom Analysis Drawer (4 Tabs)
+- **`FFT Spectrum`:** Live dBV spectrum (`Hann`, `Hamming`, `Blackman`, `Rect`) on CH1, CH2, or Math with parabolic peak frequency and coarse THD%.
+- **`Protocol Decoder`:** 5 software decoders with timestamped frame tables — **CAN 2.0A/B** (125k–1M with bit-destuffing & CRC-15), **LIN 1.3/2.x**, **UART**, **I2C**, and **SPI**.
+- **`Amp Benchmark`** & **`Probe Cal`** — see below! *(Expandable with `⤢` and auto-fits above the drawer even in fullscreen.)*
 
 ---
 
@@ -72,7 +93,16 @@ Still, on a real workbench you quickly miss a few things that desktop instrument
 | 1-Click Probe Calibration (`Probe Cal`) | Amplifier Benchmark (`Amp Benchmark`) |
 |---|---|
 | ![Live Probe Calibration with zoomed corner overlay and compensation guide](docs/images/cockpit-probe-cal.png) | ![Amplifier Benchmark with 20 Hz to 20 kHz Bode sweep, RMS power, DC offset, and slew rate](docs/images/cockpit-amp-bench.png) |
-| Uses the built-in **1 kHz / 3.0 Vpp** square wave (`GEN`) to guide 10× probe trimmer adjustment in real time: live zoomed corner overlay against an ideal square wave, **Under / Optimal / Over** visual guide, automatic **1× / 10× switch mismatch detection**, 0 V offset check, and 1-click restore on exit. | Measures **any audio amplifier** — both **Normal / Single-Ended (`CH1`/`CH2`)** and **Bridged / BTL (`CH1 − CH2`)** — with an automated **20 Hz – 20 kHz Bode sweep** (`-3 dB` cutoffs & flatness), live/ramp **RMS power** (`8 / 4 / 2 / 1 Ω`) with `1% / 10%` clipping detection, efficiency (`η %`) via the isolated DMM, output DC offset, 1 kHz slew rate, and a **1-click printable HTML/SVG report**. |
+| Uses the built-in **1 kHz / 3.0 Vpp** square wave (`GEN`) to guide 10× probe trimmer adjustment in real time: live zoomed corner overlay against an ideal square wave (always analyzed on raw unfiltered samples), **Under / Optimal / Over** visual guide, automatic **1× / 10× switch mismatch detection**, 0 V offset check, and 1-click restore on exit. | Measures **any audio amplifier** — both **Normal / Single-Ended (`CH1`/`CH2`)** and **Bridged / BTL (`CH1 − CH2`)** — with an automated **20 Hz – 20 kHz Bode sweep** (`-3 dB` cutoffs & flatness), live/ramp **RMS power** (`8 / 4 / 2 / 1 Ω`) with `1% / 10%` clipping detection, efficiency (`η %`) via the isolated DMM, output DC offset, 1 kHz slew rate, and a **1-click printable HTML/SVG report**. |
+
+---
+
+## Unified Custom Firmware (`firmware_bin/` & `firmware_patch/`)
+
+Everything runs on top of a unified custom build of `OpenScope-2C53T` (prebuilt SHA-256 verified `.bin` files included):
+- **Open-source FPGA (`ownfpga`) + full 12-function multimeter** in a single image.
+- **Simultaneous Scope + Isolated DMM:** Keeps `PC11` + `USART2` alive in Scope mode without touching CH1/CH2 relays, and shows a compact live DMM pill on the 2C53T LCD too.
+- **Simultaneous Remote Signal Generator (`GEN`)** + **true factory 0 V zero-point export**.
 
 ---
 
@@ -80,11 +110,14 @@ Still, on a real workbench you quickly miss a few things that desktop instrument
 
 All you need is **Python 3.10+**. The GPL-3.0 OpenScope wire-protocol layer (`openscope/`) is already bundled — no second clone needed.
 
+> [!NOTE]
+> **Platform testing status:** Currently tested live on **Linux** with real FNIRSI 2C53T hardware. The **Windows** and **macOS** installers, launchers, and USB flash scripts are included and pass automated GitHub Actions CI, **but have not yet been tested on physical Windows or macOS machines** — if you try them, feedback and issue reports are very welcome!
+
 ### Windows (10 / 11)
 1. Install [Python 3.10+](https://www.python.org/downloads/) — make sure to check **"Add Python to PATH"**.
 2. Clone or download this repository as a ZIP and unzip it.
 3. Double-click **`install_windows.bat`** — sets up `.venv`, installs packages, and puts an **OpenScope-2C53T PC-Link** shortcut on your Desktop.
-4. Start it from the Desktop shortcut or **`start_windows.bat`** *(pass `--lan` for WiFi/tablet access or `--demo` without hardware)*.
+4. Start it from the Desktop shortcut or **`start_windows.bat`** *(or toggle `📶 WiFi` directly inside the UI; pass `--demo` to try without hardware)*.
 
 > [!TIP]
 > Windows 10 and 11 automatically load `usbser.sys` for the Artery AT32 Virtual COM Port (`VID:2E3C PID:5740`) — no third-party USB driver needed.
@@ -95,7 +128,7 @@ All you need is **Python 3.10+**. The GPL-3.0 OpenScope wire-protocol layer (`op
    ```bash
    chmod +x install_macos.command start_macos.command flash_macos.command
    ```
-3. Double-click **`install_macos.command`**, then launch with **`start_macos.command`** *(or `./start_macos.command --lan`)*.
+3. Double-click **`install_macos.command`**, then launch with **`start_macos.command`**.
 
 ### Linux (Ubuntu / Pop!_OS / Debian / Arch / Fedora)
 ```bash
@@ -105,7 +138,11 @@ chmod +x install_linux.sh start_linux.sh flash_linux.sh
 ./install_linux.sh
 ```
 - If prompted, add yourself to `dialout` once (`sudo usermod -aG dialout $USER`, then log out and back in) for rootless USB access.
-- Launch from your app menu (**OpenScope-2C53T PC-Link**) or run `./start_linux.sh` (`--lan` for WiFi/tablet, `--demo` without hardware).
+- Launch from your app menu (**OpenScope-2C53T PC-Link**) or run `./start_linux.sh` (`--demo` without hardware).
+- If you enable **`📶 WiFi`** and your Linux firewall (`ufw`) blocks phones/tablets, allow port `8765` once:
+  ```bash
+  sudo ufw allow 8765/tcp comment "OpenScope-2C53T PC-Link WiFi"
+  ```
 
 ---
 
