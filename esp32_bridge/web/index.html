@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>OpenScope 2C53T WiFi</title>
+<style>
+:root{
+  --bg:#0d1117;--card:#161b22;--card2:#1f2630;--line:#2d3644;
+  --fg:#f0f6fc;--mut:#8b949e;--ch1:#ffd43b;--ch2:#38bdf8;
+  --ok:#3fb950;--warn:#f85149;--acc:#58a6ff;--btn:#21262d;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,sans-serif;height:100%;overscroll-behavior:none}
+body{display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.pill{font-size:12px;font-weight:700;padding:4px 8px;border-radius:999px;background:var(--card2);border:1px solid var(--line);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:#238636}
+.pill.warn{color:var(--warn);border-color:#da3633}
+.pill.info{color:var(--ch2);border-color:#1f6feb}
+.sp{flex:1}
+.tabs{display:flex;gap:4px;padding:6px 8px;background:var(--card);border-bottom:1px solid var(--line)}
+.tab{flex:1;min-height:44px;border:1px solid var(--line);background:var(--btn);color:var(--mut);font-size:15px;font-weight:700;border-radius:10px;cursor:pointer}
+.tab.active{background:#1f6feb;border-color:#388bfd;color:#fff}
+.banner{display:none;align-items:center;gap:8px;padding:8px 10px;background:#2b2111;border-bottom:1px solid #9e6a03;flex-wrap:wrap;font-size:13px}
+.banner.show{display:flex}
+.banner button{min-height:38px;padding:0 12px;border-radius:8px;border:1px solid #d29922;background:#3d2e14;color:#ffd43b;font-weight:700;cursor:pointer}
+main{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:8px}
+.view{display:none;flex-direction:column;gap:8px}
+.view.active{display:flex}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.dmm-hero{text-align:center;padding:14px 8px;position:relative}
+.dmm-sub{font-size:14px;color:var(--ch2);font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.dmm-val{font-size:clamp(48px,16vw,96px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;margin:6px 0;color:#fff;word-break:break-all}
+.dmm-val.ol{color:var(--warn)}
+.dmm-unit{font-size:clamp(22px,6vw,36px);color:var(--ch1);margin-left:6px}
+.dmm-flags{display:flex;justify-content:center;gap:8px;min-height:22px}
+.mm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mm-box{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+.mm-lbl{font-size:11px;color:var(--mut);font-weight:700;text-transform:uppercase}
+.mm-num{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+.mm-num.min{color:var(--ch2)}.mm-num.max{color:var(--ch1)}
+.btn-big{width:100%;min-height:50px;border-radius:10px;border:1px solid #388bfd;background:#1f6feb;color:#fff;font-size:16px;font-weight:800;cursor:pointer}
+.btn-big.sec{background:var(--btn);border-color:var(--line);color:var(--fg)}
+.btn-big.on{background:#238636;border-color:#3fb950}
+.btn-big.stop{background:#da3633;border-color:#f85149}
+.grid-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.grid-btns.c4{grid-template-columns:repeat(4,1fr)}
+.grid-btns.c2{grid-template-columns:repeat(2,1fr)}
+.ctl{min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--btn);color:var(--fg);font-size:13px;font-weight:700;cursor:pointer;padding:4px 6px}
+.ctl.on{background:#1f6feb;border-color:#388bfd;color:#fff}
+.ctl.ch1{border-color:var(--ch1);color:var(--ch1)}.ctl.ch1.on{background:#524200;color:#fff}
+.ctl.ch2{border-color:var(--ch2);color:var(--ch2)}.ctl.ch2.on{background:#0b3d59;color:#fff}
+.scope-wrap{position:relative;background:#05070a;border:1px solid var(--line);border-radius:12px;overflow:hidden;height:44vh;min-height:220px}
+canvas{width:100%;height:100%;display:block}
+.scope-badge{position:absolute;top:6px;right:8px;background:rgba(13,17,23,.85);border:1px solid var(--ok);color:var(--ok);padding:4px 8px;border-radius:8px;font-size:14px;font-weight:800;display:none}
+.scope-badge.show{display:block}
+.clip-badge{position:absolute;top:6px;left:8px;background:rgba(218,54,51,.9);color:#fff;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:800;display:none}
+.clip-badge.show{display:block}
+.meas-row{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:12px;font-variant-numeric:tabular-nums}
+.meas-ch{background:var(--card2);border-radius:8px;padding:6px 8px;border-left:3px solid var(--ch1)}
+.meas-ch.c2{border-left-color:var(--ch2)}
+.row{display:flex;gap:6px;align-items:center}
+.row>*{flex:1}
+label.fld{display:block;font-size:12px;color:var(--mut);font-weight:700;margin:8px 0 4px}
+input,select{width:100%;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:8px 10px;font-size:15px}
+.kv{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.kv:last-child{border-bottom:none}
+.msg{font-size:13px;font-weight:700;margin-top:6px;min-height:18px}
+.msg.ok{color:var(--ok)}.msg.err{color:var(--warn)}
+@media(orientation:landscape){
+  .scope-wrap{height:58vh}
+}
+</style>
+</head>
+<body>
+<header>
+  <span id="pUsb" class="pill warn">USB: --</span>
+  <span id="pBatt" class="pill">2C53T: --</span>
+  <span id="pEspBatt" class="pill info">ESP: USB</span>
+  <span id="pWifi" class="pill">WiFi</span>
+  <span class="sp"></span>
+  <button id="bLang" class="pill" style="cursor:pointer">HU</button>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="dmm" id="tDmm">Multiméter</button>
+  <button class="tab" data-tab="scope" id="tScope">Szkóp</button>
+  <button class="tab" data-tab="wifi" id="tWifi">WiFi</button>
+</nav>
+
+<div id="modeBanner" class="banner">
+  <span id="bannerTxt">A 2C53T jelenleg Menü módban van.</span>
+  <button id="bGoMeter">Multiméter</button>
+  <button id="bGoScope">Szkóp</button>
+</div>
+
+<main>
+  <!-- DMM / CRANKING VIEW -->
+  <section id="vDmm" class="view active">
+    <div class="card dmm-hero">
+      <div class="dmm-sub" id="dmmSub">DC V</div>
+      <div class="dmm-val" id="dmmVal">---<span class="dmm-unit" id="dmmUnit"></span></div>
+      <div class="dmm-flags" id="dmmFlags"></div>
+    </div>
+
+    <div class="mm-grid">
+      <div class="mm-box"><div class="mm-lbl">MIN</div><div class="mm-num min" id="mmMin">--</div></div>
+      <div class="mm-box"><div class="mm-lbl">MAX</div><div class="mm-num max" id="mmMax">--</div></div>
+      <div class="mm-box"><div class="mm-lbl">Δ (MAX-MIN)</div><div class="mm-num" id="mmDel">--</div></div>
+    </div>
+
+    <div class="row">
+      <button id="bResetMM" class="btn-big">Reset Min / Max</button>
+      <button id="bDualDmm" class="btn-big sec">Dual DMM: OFF</button>
+    </div>
+
+    <div class="card">
+      <div class="grid-btns c2" style="margin-bottom:6px">
+        <button id="bHold" class="ctl">HOLD</button>
+        <button id="bRel" class="ctl">REL Δ</button>
+      </div>
+      <div class="grid-btns c4" id="dmmFuncs"></div>
+    </div>
+  </section>
+
+  <!-- SCOPE VIEW -->
+  <section id="vScope" class="view">
+    <div class="scope-wrap">
+      <canvas id="scCanvas"></canvas>
+      <div id="clipBadge" class="clip-badge">CLIP (ADC rail)</div>
+      <div id="scopeDmmBadge" class="scope-badge">DMM: --</div>
+    </div>
+
+    <div class="meas-row">
+      <div class="meas-ch" id="mCh1">CH1: --</div>
+      <div class="meas-ch c2" id="mCh2">CH2: --</div>
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;gap:6px">
+      <div class="grid-btns c4">
+        <button id="bRun" class="ctl on">RUN</button>
+        <button id="bAuto" class="ctl">AUTO</button>
+        <button id="bTrigMode" class="ctl">Auto</button>
+        <button id="bTrigEdge" class="ctl">CH1 ↑</button>
+      </div>
+      <div class="row">
+        <button id="bTbDn" class="ctl">Time −</button>
+        <div id="lTb" class="pill" style="text-align:center">1 ms/div</div>
+        <button id="bTbUp" class="ctl">Time +</button>
+      </div>
+      <div class="row">
+        <button id="bCh1En" class="ctl ch1 on">CH1</button>
+        <button id="bCh1Dn" class="ctl">V−</button>
+        <div id="lCh1Vd" class="pill" style="text-align:center">1 V</div>
+        <button id="bCh1Up" class="ctl">V+</button>
+        <button id="bCh1Cpl" class="ctl">DC</button>
+        <button id="bCh1Prb" class="ctl">1×</button>
+      </div>
+      <div class="row">
+        <button id="bCh2En" class="ctl ch2">CH2</button>
+        <button id="bCh2Dn" class="ctl">V−</button>
+        <div id="lCh2Vd" class="pill" style="text-align:center">1 V</div>
+        <button id="bCh2Up" class="ctl">V+</button>
+        <button id="bCh2Cpl" class="ctl">DC</button>
+        <button id="bCh2Prb" class="ctl">1×</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- WIFI SETTINGS VIEW -->
+  <section id="vWifi" class="view">
+    <div class="card">
+      <div class="kv"><span data-i="wState">Állapot</span><strong id="wInfoState">--</strong></div>
+      <div class="kv"><span data-i="wIp">IP cím</span><strong id="wInfoIp">--</strong></div>
+      <div class="kv"><span data-i="wAp">Hotspot név (fix)</span><strong>OpenScope-2C53T</strong></div>
+      <div class="kv"><span data-i="wEspB">ESP32 akku</span><strong id="wInfoBatt">USB</strong></div>
+      <div class="kv"><span data-i="wFw">2C53T Firmware</span><strong id="wInfoFw">--</strong></div>
+    </div>
+
+    <div class="card">
+      <label class="fld" data-i="wMode">WiFi mód</label>
+      <select id="fMode">
+        <option value="0">Auto (Helyi WiFi, ha nincs → AP)</option>
+        <option value="1">Csak AP (Hotspot: 192.168.4.1)</option>
+        <option value="2">Csak Helyi WiFi (STA)</option>
+      </select>
+
+      <label class="fld" data-i="wStaSsid">Helyi WiFi neve (SSID)</label>
+      <div class="row" style="margin-bottom:6px">
+        <select id="fScanSel" style="flex:2"><option value="">-- Keresés eredménye --</option></select>
+        <button id="bScan" class="ctl" style="flex:1" data-i="wScan">Keresés</button>
+      </div>
+      <input id="fStaSsid" type="text" maxlength="32" placeholder="Otthoni / Műhely WiFi">
+
+      <label class="fld" data-i="wStaPass">Helyi WiFi jelszó (üres = marad a régi)</label>
+      <input id="fStaPass" type="password" maxlength="63" placeholder="••••••••">
+
+      <label class="fld" data-i="wApPass">Hotspot (AP) jelszó (min. 8 karakter, üres = marad)</label>
+      <input id="fApPass" type="password" maxlength="63" placeholder="alap: openscope">
+
+      <div style="margin-top:12px">
+        <button id="bWifiSave" class="btn-big" data-i="wSave">Mentés és alkalmazás</button>
+      </div>
+      <div id="wMsg" class="msg"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+/* __INLINE_LOGIC_MJS__ */
+
+const I18N = {
+  hu: {
+    tDmm:'Multiméter', tScope:'Szkóp', tWifi:'WiFi',
+    banner:'A 2C53T jelenleg Menü/Jelgen módban van.',
+    goMeter:'Multiméter', goScope:'Szkóp', resetMM:'Reset Min / Max',
+    wState:'Állapot', wIp:'IP cím', wAp:'Hotspot név (fix)', wEspB:'ESP32 akku', wFw:'2C53T Firmware',
+    wMode:'WiFi mód', wStaSsid:'Helyi WiFi neve (SSID)', wScan:'Keresés',
+    wStaPass:'Helyi WiFi jelszó (üres = marad a régi)',
+    wApPass:'Hotspot (AP) jelszó (min. 8 kar., üres = marad)',
+    wSave:'Mentés és alkalmazás', saved:'Mentve! Újracsatlakozás folyamatban...',
+    scanning:'Keresés...', usbWait:'USB: Várakozás', usbOk:'2C53T OK',
+    stNames:['Ki','AP aktív','Csatlakozás...','Helyi WiFi OK','AP tartalék','WiFi hiba'],
+  },
+  en: {
+    tDmm:'Multimeter', tScope:'Scope', tWifi:'WiFi',
+    banner:'2C53T is currently in Settings/SigGen mode.',
+    goMeter:'Multimeter', goScope:'Scope', resetMM:'Reset Min / Max',
+    wState:'Status', wIp:'IP Address', wAp:'Hotspot SSID (fixed)', wEspB:'ESP32 Battery', wFw:'2C53T Firmware',
+    wMode:'WiFi Mode', wStaSsid:'Local WiFi Name (SSID)', wScan:'Scan',
+    wStaPass:'Local WiFi Password (empty = keep saved)',
+    wApPass:'Hotspot (AP) Password (8+ chars, empty = keep)',
+    wSave:'Save & Apply', saved:'Saved! Reconnecting WiFi...',
+    scanning:'Scanning...', usbWait:'USB: Waiting', usbOk:'2C53T OK',
+    stNames:['Off','AP Active','Connecting...','STA Connected','AP Fallback','STA Error'],
+  }
+};
+const VDIVS = ['10mV','20mV','50mV','100mV','200mV','500mV','1V','2V','5V','10V'];
+const TBS = ['200ns','200ns','200ns','200ns','200ns','400ns','1µs','2µs','5µs','10µs','20µs','50µs','100µs','200µs','500µs','1ms','2ms','5ms','10ms','20ms','50ms'];
+const DMM_FN = ['DC V','AC V','DC mA','DC A','AC mA','AC A','Ω','Beep','Diode','Cap','Temp'];
+const TRIG_MODES = ['Auto','Normal','Single'];
+
+let lang = localStorage.getItem('os_lang') || 'hu';
+let ws = null;
+let snap = null;
+let initialized = false;
+let activeTab = 'dmm';
+let mm = { min: null, max: null, delta: null, count: 0, unit: '' };
+const waves = [null, null];
+
+const $ = id => document.getElementById(id);
+
+function applyLang() {
+  const t = I18N[lang];
+  $('bLang').textContent = lang.toUpperCase();
+  $('tDmm').textContent = t.tDmm;
+  $('tScope').textContent = t.tScope;
+  $('tWifi').textContent = t.tWifi;
+  $('bannerTxt').textContent = t.banner;
+  $('bGoMeter').textContent = t.goMeter;
+  $('bGoScope').textContent = t.goScope;
+  $('bResetMM').textContent = t.resetMM;
+  document.querySelectorAll('[data-i]').forEach(el => {
+    const k = el.getAttribute('data-i');
+    if (t[k]) el.textContent = t[k];
+  });
+}
+
+function setTab(tab, isInit) {
+  const st = snap && snap.state;
+  const dec = decideTabAction({
+    currentHwMode: st ? st.mode : 1,
+    dualDmm: !!(st && st.dual_dmm),
+    targetTab: tab,
+    isInitialLoad: !!isInit,
+  });
+  activeTab = dec.activeTab;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === activeTab));
+  $('vDmm').classList.toggle('active', activeTab === 'dmm');
+  $('vScope').classList.toggle('active', activeTab === 'scope');
+  $('vWifi').classList.toggle('active', activeTab === 'wifi');
+  $('modeBanner').classList.toggle('show', dec.showModeBanner);
+
+  if (dec.sendMode !== null) {
+    sendCmd({ cmd: 'set_mode', mode: dec.sendMode });
+  }
+  if (activeTab === 'wifi') loadWifiInfo();
+  if (activeTab === 'scope') drawScope();
+}
+
+function sendCmd(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(obj));
+  }
+}
+
+function fmtV(v) {
+  const av = Math.abs(v);
+  if (av >= 1) return v.toFixed(2) + 'V';
+  return (v * 1000).toFixed(0) + 'mV';
+}
+
+function fmtFreq(hz) {
+  if (!hz) return '--';
+  if (hz >= 1e6) return (hz / 1e6).toFixed(2) + 'MHz';
+  if (hz >= 1e3) return (hz / 1e3).toFixed(2) + 'kHz';
+  return hz.toFixed(1) + 'Hz';
+}
+
+function renderSnap() {
+  if (!snap) return;
+  const t = I18N[lang];
+  $('pUsb').textContent = snap.usb ? t.usbOk : t.usbWait;
+  $('pUsb').className = 'pill ' + (snap.usb ? 'ok' : 'warn');
+  $('pBatt').textContent = snap.usb ? ('2C53T: ' + (snap.chg ? 'CHG' : snap.batt + '%')) : '2C53T: --';
+  const eb = formatEspBattery(snap.esp_batt, snap.esp_batt_mv);
+  $('pEspBatt').textContent = 'ESP: ' + eb;
+  $('wInfoBatt').textContent = eb;
+  $('wInfoFw').textContent = snap.fw || '--';
+
+  if (snap.wifi) {
+    const stStr = t.stNames[snap.wifi.state] || '--';
+    $('pWifi').textContent = stStr;
+    $('wInfoState').textContent = stStr;
+    $('wInfoIp').textContent = snap.wifi.ip || '--';
+  }
+
+  const st = snap.state;
+  if (st && !initialized) {
+    initialized = true;
+    setTab(null, true);
+  }
+  if (st) {
+    const showBanner = (st.mode === 2 || st.mode === 3) && activeTab !== 'wifi';
+    $('modeBanner').classList.toggle('show', showBanner);
+
+    $('bDualDmm').textContent = 'Dual DMM: ' + (st.dual_dmm ? 'ON' : 'OFF');
+    $('bDualDmm').className = 'btn-big ' + (st.dual_dmm ? 'on' : 'sec');
+    $('bHold').classList.toggle('on', !!st.m_hold);
+    $('bRel').classList.toggle('on', !!st.m_rel);
+    document.querySelectorAll('#dmmFuncs button').forEach(b => {
+      b.classList.toggle('on', Number(b.dataset.fn) === st.m_fn);
+    });
+
+    $('bRun').textContent = st.running ? 'RUN' : 'STOP';
+    $('bRun').className = 'ctl ' + (st.running ? 'on' : '');
+    $('bTrigMode').textContent = TRIG_MODES[st.trig_mode] || 'Auto';
+    $('bTrigEdge').textContent = 'CH' + (st.trig_src + 1) + (st.trig_edge ? ' ↓' : ' ↑');
+    $('lTb').textContent = (TBS[st.tb] || '?') + '/div';
+
+    $('bCh1En').classList.toggle('on', !!st.ch1.en);
+    $('lCh1Vd').textContent = (VDIVS[st.ch1.vd] || '?') + (st.ch1.prb ? '×10' : '');
+    $('bCh1Cpl').textContent = st.ch1.cpl ? 'AC' : 'DC';
+    $('bCh1Prb').textContent = st.ch1.prb ? '10×' : '1×';
+
+    $('bCh2En').classList.toggle('on', !!st.ch2.en);
+    $('lCh2Vd').textContent = (VDIVS[st.ch2.vd] || '?') + (st.ch2.prb ? '×10' : '');
+    $('bCh2Cpl').textContent = st.ch2.cpl ? 'AC' : 'DC';
+    $('bCh2Prb').textContent = st.ch2.prb ? '10×' : '1×';
+  }
+
+  const m = snap.meter;
+  if (m) {
+    $('dmmSub').textContent = DMM_FN[m.sub] || 'DMM';
+    const isOl = m.cls === 3 || m.cls === 5;
+    $('dmmVal').className = 'dmm-val' + (isOl ? ' ol' : '');
+    $('dmmVal').innerHTML = (m.disp || '---') + '<span class="dmm-unit">' + (m.unit || '') + '</span>';
+
+    mm = updateMinMax(mm, m);
+    if (mm.count > 0) {
+      $('mmMin').textContent = mm.min.toFixed(3) + ' ' + mm.unit;
+      $('mmMax').textContent = mm.max.toFixed(3) + ' ' + mm.unit;
+      $('mmDel').textContent = mm.delta.toFixed(3) + ' ' + mm.unit;
+    }
+
+    const showDualBadge = !!(st && st.mode === 0 && st.dual_dmm);
+    $('scopeDmmBadge').classList.toggle('show', showDualBadge);
+    if (showDualBadge) {
+      $('scopeDmmBadge').textContent = 'DMM: ' + (m.disp || '--') + ' ' + (m.unit || '');
+    }
+  }
+}
+
+function handleWaveBin(buf) {
+  const dv = new DataView(buf);
+  if (dv.byteLength < 25 || dv.getUint8(0) !== 0x57) return; // 'W'
+  const ch = dv.getUint8(1);
+  if (ch > 1) return;
+  const probeIdx = dv.getUint8(5);
+  const count = dv.getUint16(6, true);
+  const headSkip = dv.getUint16(8, true);
+  const cpd = dv.getUint16(10, true) || 32;
+  const rate = dv.getUint32(12, true);
+  const uv = dv.getUint32(16, true);
+  const zero = dv.getFloat32(20, true);
+  const raw = new Uint8Array(buf, 24, Math.min(count, dv.byteLength - 24));
+  const probeMult = probeIdx ? 10 : 1;
+
+  const res = scaleWaveform(raw, {
+    uvPerDiv: uv, countsPerDiv: cpd, zeroCount: zero,
+    probeMult, headSkip, sampleRateHz: rate,
+  });
+  waves[ch] = { raw, headSkip, cpd, zero, res };
+
+  const el = ch === 0 ? $('mCh1') : $('mCh2');
+  el.textContent = `CH${ch + 1}: Vpp ${fmtV(res.vpp)} | Avg ${fmtV(res.vavg)} | ${fmtFreq(res.freqHz)}`;
+  const anyClip = (waves[0] && waves[0].res.clipped) || (waves[1] && waves[1].res.clipped);
+  $('clipBadge').classList.toggle('show', !!anyClip);
+
+  if (activeTab === 'scope') drawScope();
+}
+
+function drawScope() {
+  const cvs = $('scCanvas');
+  if (!cvs) return;
+  const rect = cvs.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(100, Math.round(rect.width * dpr));
+  const H = Math.max(100, Math.round(rect.height * dpr));
+  if (cvs.width !== W || cvs.height !== H) { cvs.width = W; cvs.height = H; }
+  const ctx = cvs.getContext('2d');
+  ctx.fillStyle = '#05070a';
+  ctx.fillRect(0, 0, W, H);
+
+  // 10x8 graticule
+  ctx.strokeStyle = '#1b2430';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 1; i < 10; i++) { const x = (W * i) / 10; ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (let j = 1; j < 8; j++) { const y = (H * j) / 8; ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke();
+
+  // Center crosshair
+  ctx.strokeStyle = '#2d3b4e';
+  ctx.beginPath();
+  ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2);
+  ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H);
+  ctx.stroke();
+
+  const colors = ['#ffd43b', '#38bdf8'];
+  for (let ch = 0; ch < 2; ch++) {
+    const w = waves[ch];
+    if (!w || !w.raw.length) continue;
+    if (snap && snap.state && ((ch === 0 && !snap.state.ch1.en) || (ch === 1 && !snap.state.ch2.en))) continue;
+    const start = Math.min(w.headSkip, w.raw.length);
+    const n = w.raw.length - start;
+    if (n < 2) continue;
+
+    // 8 divisions tall = 8 * cpd counts
+    const span = 8 * (w.cpd || 32);
+    const yOf = c => H / 2 - ((c - w.zero) / span) * H;
+
+    // Zero marker
+    const zy = Math.max(6, Math.min(H - 6, yOf(w.zero)));
+    ctx.fillStyle = colors[ch];
+    ctx.beginPath();
+    ctx.moveTo(0, zy - 5); ctx.lineTo(8, zy); ctx.lineTo(0, zy + 5);
+    ctx.fill();
+
+    ctx.strokeStyle = colors[ch];
+    ctx.lineWidth = 2 * dpr * 0.8;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * W;
+      const y = yOf(w.raw[start + i]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+async function loadWifiInfo() {
+  try {
+    const r = await fetch('/api/wifi');
+    const j = await r.json();
+    $('fMode').value = String(j.mode ?? 0);
+    $('fStaSsid').value = j.sta_ssid || '';
+    $('wInfoIp').textContent = j.ip || '--';
+    $('wInfoBatt').textContent = formatEspBattery(j.esp_batt, j.esp_batt_mv);
+  } catch (e) {}
+}
+
+function connectWs() {
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  ws = new WebSocket(proto + location.host + '/ws');
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = ev => {
+    if (typeof ev.data === 'string') {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'snap') { snap = msg; renderSnap(); }
+      } catch (e) {}
+    } else if (ev.data instanceof ArrayBuffer) {
+      handleWaveBin(ev.data);
+    }
+  };
+  ws.onclose = () => { setTimeout(connectWs, 1200); };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+
+// Build DMM buttons
+const fnBox = $('dmmFuncs');
+DMM_FN.forEach((lbl, idx) => {
+  const b = document.createElement('button');
+  b.className = 'ctl';
+  b.dataset.fn = String(idx);
+  b.textContent = lbl;
+  b.onclick = () => {
+    mm = { min: null, max: null, delta: null, count: 0, unit: '' };
+    sendCmd({ cmd: 'set_param', key: 0x30, val: idx });
+  };
+  fnBox.appendChild(b);
+});
+
+// Event listeners
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab, false));
+$('bLang').onclick = () => { lang = lang === 'hu' ? 'en' : 'hu'; localStorage.setItem('os_lang', lang); applyLang(); renderSnap(); };
+$('bGoMeter').onclick = () => { sendCmd({ cmd: 'set_mode', mode: 1 }); setTab('dmm', false); };
+$('bGoScope').onclick = () => { sendCmd({ cmd: 'set_mode', mode: 0 }); setTab('scope', false); };
+$('bResetMM').onclick = () => {
+  mm = { min: null, max: null, delta: null, count: 0, unit: '' };
+  $('mmMin').textContent = '--'; $('mmMax').textContent = '--'; $('mmDel').textContent = '--';
+  sendCmd({ cmd: 'action', action: 1, arg: 0 });
+};
+$('bDualDmm').onclick = () => {
+  const cur = snap && snap.state ? snap.state.dual_dmm : 0;
+  sendCmd({ cmd: 'set_param', key: 0x53, val: cur ? 0 : 1 });
+};
+$('bHold').onclick = () => sendCmd({ cmd: 'set_param', key: 0x33, val: (snap && snap.state && snap.state.m_hold) ? 0 : 1 });
+$('bRel').onclick = () => sendCmd({ cmd: 'set_param', key: 0x32, val: (snap && snap.state && snap.state.m_rel) ? 0 : 1 });
+
+$('bRun').onclick = () => sendCmd({ cmd: 'set_param', key: 0x14, val: (snap && snap.state && snap.state.running) ? 0 : 1 });
+$('bAuto').onclick = () => sendCmd({ cmd: 'button', id: 7 });
+$('bTrigMode').onclick = () => { const cur = (snap && snap.state) ? snap.state.trig_mode : 0; sendCmd({ cmd: 'set_param', key: 0x19, val: (cur + 1) % 3 }); };
+$('bTrigEdge').onclick = () => { const cur = (snap && snap.state) ? snap.state.trig_edge : 0; sendCmd({ cmd: 'set_param', key: 0x1A, val: cur ? 0 : 1 }); };
+$('bTbDn').onclick = () => { const cur = (snap && snap.state) ? snap.state.tb : 15; sendCmd({ cmd: 'set_param', key: 0x10, val: Math.max(4, cur - 1) }); };
+$('bTbUp').onclick = () => { const cur = (snap && snap.state) ? snap.state.tb : 15; sendCmd({ cmd: 'set_param', key: 0x10, val: Math.min(20, cur + 1) }); };
+
+const bindCh = (ch, base) => {
+  const p = ch === 0 ? 'Ch1' : 'Ch2';
+  const get = () => snap && snap.state ? (ch === 0 ? snap.state.ch1 : snap.state.ch2) : null;
+  $('b' + p + 'En').onclick = () => { const c = get(); sendCmd({ cmd: 'set_param', key: base + 0, val: (c && c.en) ? 0 : 1 }); };
+  $('b' + p + 'Dn').onclick = () => { const c = get(); sendCmd({ cmd: 'set_param', key: base + 1, val: Math.max(0, (c ? c.vd : 6) - 1) }); };
+  $('b' + p + 'Up').onclick = () => { const c = get(); sendCmd({ cmd: 'set_param', key: base + 1, val: Math.min(9, (c ? c.vd : 6) + 1) }); };
+  $('b' + p + 'Cpl').onclick = () => { const c = get(); sendCmd({ cmd: 'set_param', key: base + 2, val: (c && c.cpl) ? 0 : 1 }); };
+  $('b' + p + 'Prb').onclick = () => { const c = get(); sendCmd({ cmd: 'set_param', key: base + 3, val: (c && c.prb) ? 0 : 1 }); };
+};
+bindCh(0, 0x20);
+bindCh(1, 0x28);
+
+$('bScan').onclick = async () => {
+  $('wMsg').className = 'msg';
+  $('wMsg').textContent = I18N[lang].scanning;
+  try {
+    const r = await fetch('/api/wifi/scan');
+    const j = await r.json();
+    const sel = $('fScanSel');
+    sel.innerHTML = '<option value="">-- ' + (j.networks || []).length + ' WiFi --</option>';
+    (j.networks || []).forEach(n => {
+      const o = document.createElement('option');
+      o.value = n.ssid;
+      o.textContent = `${n.ssid} (${n.rssi} dBm${n.open ? ', open' : ''})`;
+      sel.appendChild(o);
+    });
+    $('wMsg').textContent = '';
+  } catch (e) {
+    $('wMsg').className = 'msg err';
+    $('wMsg').textContent = 'Scan error';
+  }
+};
+$('fScanSel').onchange = e => { if (e.target.value) $('fStaSsid').value = e.target.value; };
+$('bWifiSave').onclick = async () => {
+  $('wMsg').className = 'msg';
+  try {
+    const r = await fetch('/api/wifi', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: Number($('fMode').value),
+        sta_ssid: $('fStaSsid').value.trim(),
+        sta_pass: $('fStaPass').value,
+        ap_pass: $('fApPass').value,
+      }),
+    });
+    const j = await r.json();
+    if (r.ok && j.ok) {
+      $('wMsg').className = 'msg ok';
+      $('wMsg').textContent = I18N[lang].saved;
+      $('fStaPass').value = '';
+      $('fApPass').value = '';
+    } else {
+      $('wMsg').className = 'msg err';
+      $('wMsg').textContent = j.error || 'Error';
+    }
+  } catch (e) {
+    $('wMsg').className = 'msg err';
+    $('wMsg').textContent = 'Network error';
+  }
+};
+
+window.addEventListener('resize', () => { if (activeTab === 'scope') drawScope(); });
+applyLang();
+connectWs();
+</script>
+</body>
+</html>
