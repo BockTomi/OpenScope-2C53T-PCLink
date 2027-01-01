@@ -1,2 +1,2 @@
-beb2dbbaa753535b2dc75cafb2bf47b4f129c47c3ab4be0652e80bd2bff0516b  openscope-2c53t-ownfpga-meter-pclink.bin
-97c462b2c6270c71f3174fe7a99ccfeeee567359b702820bcc40172b8eb4f39f  openscope-2c53t-coldtrace-meter-pclink.bin
+f41355005a5c290a315c340a91eb99f995c565b5f4eef99a4caf361af9bab715  openscope-2c53t-ownfpga-meter-pclink.bin
+248add9d4c9ab4516de5619b411fd70e9bd49ecf23e6da8f63d51d954ecdc9db  openscope-2c53t-coldtrace-meter-pclink.bin

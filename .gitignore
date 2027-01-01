@@ -11,3 +11,7 @@ Thumbs.db
 sessions/
 reports/
 *.log
+.pio/
+.superpowers/
+esp32_bridge/sdkconfig.esp32-s3-devkitc-1
+esp32_bridge/sdkconfig.esp32-s3-devkitc-1.old

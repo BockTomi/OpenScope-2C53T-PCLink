@@ -31,11 +31,78 @@ index 5dce2ab..60c067c 100644
  # H7 confirmation (2026-08-26): coldtrace's warm-handoff + live-readout pipeline,
  # but config via HARDWARE-SPI at /2 (stock's write rate) instead of bit-bang. Tests
  # whether HW-SPI /2 config is a REAL config (live trace) — the shell A/B showed it
+diff --git a/firmware/src/drivers/continuity_buzzer.c b/firmware/src/drivers/continuity_buzzer.c
+index c4e3e78..fa7259b 100644
+--- a/firmware/src/drivers/continuity_buzzer.c
++++ b/firmware/src/drivers/continuity_buzzer.c
+@@ -44,6 +44,7 @@ static TaskHandle_t buzzer_task_handle;
+ static volatile TickType_t buzzer_force_until_tick;
+ static volatile bool buzzer_task_started;
+ static volatile bool buzzer_active_now;
++static volatile bool continuity_short_now;
+ static volatile uint32_t buzzer_start_count;   /* beeps started since boot */
+ /* The continuity tone, 2.7 kHz at 40 %. Stock's meter beep is 2 kHz at
+  * 40 % (TMR11 C1DT = 10 of 25, whatever the volume setting); 2.7 kHz was
+@@ -238,7 +239,9 @@ static void buzzer_task(void *arg)
+         if (!force_active && buzzer_force_until_tick != 0) {
+             buzzer_force_until_tick = 0;
+         }
+-        buzzer_active_now = force_active || continuity_short_active(now);
++        bool cont_short = continuity_short_active(now);
++        continuity_short_now = cont_short;
++        buzzer_active_now = force_active || cont_short;
+ 
+         /* The timer makes the tone; this only starts and stops it, so a
+          * `beep` from the shell is left alone while no short is present.
+@@ -316,6 +319,11 @@ void continuity_buzzer_snapshot(bool *task_started, bool *active,
+     }
+ }
+ 
++bool continuity_buzzer_is_short(void)
++{
++    return continuity_short_now;
++}
++
+ void continuity_buzzer_tone_set(uint32_t hz, uint32_t duty_pct)
+ {
+     cont_tone_hz = hz;
+diff --git a/firmware/src/drivers/continuity_buzzer.h b/firmware/src/drivers/continuity_buzzer.h
+index 5c3751d..204ee2a 100644
+--- a/firmware/src/drivers/continuity_buzzer.h
++++ b/firmware/src/drivers/continuity_buzzer.h
+@@ -19,6 +19,7 @@ void continuity_buzzer_force_ms(uint32_t duration_ms);
+ void continuity_buzzer_snapshot(bool *task_started, bool *active,
+                                 uint32_t *start_count,
+                                 uint32_t *create_fail_count);
++bool continuity_buzzer_is_short(void);
+ 
+ /* The continuity tone (default 2.7 kHz, 40 %; stock is 2 kHz). RAM only. */
+ void continuity_buzzer_tone_set(uint32_t hz, uint32_t duty_pct);
 diff --git a/firmware/src/drivers/esp_comm.c b/firmware/src/drivers/esp_comm.c
-index 8b39382..690b15d 100644
+index 8b39382..8fae7e3 100644
 --- a/firmware/src/drivers/esp_comm.c
 +++ b/firmware/src/drivers/esp_comm.c
-@@ -778,6 +778,16 @@ static void handle_fw_update_commit(const esp_packet_t *pkt)
+@@ -71,6 +71,7 @@ static esp_state_fn state_provider = 0;
+ static esp_mode_fn mode_setter = 0;
+ static esp_param_fn param_setter = 0;
+ static esp_action_fn action_handler = 0;
++static esp_wifi_text_fn wifi_text_handler = 0;
+ 
+ /* Reported only when no status provider is bound (host tests, bare ESP32
+  * bring-up). The firmware binds the real build string. */
+@@ -152,6 +153,11 @@ void esp_comm_set_action_handler(esp_action_fn fn)
+     action_handler = fn;
+ }
+ 
++void esp_comm_set_wifi_text_handler(esp_wifi_text_fn fn)
++{
++    wifi_text_handler = fn;
++}
++
+ void esp_comm_get_rx_stats(esp_rx_stats_t *out)
+ {
+     *out = rx_stats;
+@@ -778,6 +784,17 @@ static void handle_fw_update_commit(const esp_packet_t *pkt)
   * never go out, or be accepted, in a shape the header does not promise. */
  #define KEY_RO 0u
  #define KEY_RW 1u
@@ -47,12 +114,13 @@ index 8b39382..690b15d 100644
 +    { (uint8_t)(0x20u + 8u * (ch) + ESP_KEY_CH_PROBE),      ESP_VT_U8,  KEY_RW }, \
 +    { (uint8_t)(0x20u + 8u * (ch) + ESP_KEY_CH_UV_PER_DIV), ESP_VT_U32, KEY_RO }, \
 +    { (uint8_t)(0x20u + 8u * (ch) + ESP_KEY_CH_VDIV_TIER),  ESP_VT_U8,  KEY_RO }, \
++    { (uint8_t)(0x20u + 8u * (ch) + ESP_KEY_CH_POSITION),   ESP_VT_I16, KEY_RW }, \
 +    { (uint8_t)(0x20u + 8u * (ch) + ESP_KEY_CH_ZERO),       ESP_VT_F32, KEY_RO }
 +#else
  #define CH_KEYS(ch) \
      { (uint8_t)(0x20u + 8u * (ch) + ESP_KEY_CH_ENABLED),    ESP_VT_U8,  KEY_RW }, \
      { (uint8_t)(0x20u + 8u * (ch) + ESP_KEY_CH_VDIV),       ESP_VT_U8,  KEY_RW }, \
-@@ -786,6 +796,7 @@ static void handle_fw_update_commit(const esp_packet_t *pkt)
+@@ -786,6 +803,7 @@ static void handle_fw_update_commit(const esp_packet_t *pkt)
      { (uint8_t)(0x20u + 8u * (ch) + ESP_KEY_CH_UV_PER_DIV), ESP_VT_U32, KEY_RO }, \
      { (uint8_t)(0x20u + 8u * (ch) + ESP_KEY_CH_VDIV_TIER),  ESP_VT_U8,  KEY_RO }
      /* offsets 6 (position) and 7 (zero) are RESERVED: not in this firmware */
@@ -60,7 +128,7 @@ index 8b39382..690b15d 100644
  
  static const struct { uint8_t key, type, rw; } key_table[] = {
      { ESP_KEY_MODE,           ESP_VT_U8,  KEY_RO },
-@@ -817,9 +828,24 @@ static const struct { uint8_t key, type, rw; } key_table[] = {
+@@ -817,9 +835,29 @@ static const struct { uint8_t key, type, rw; } key_table[] = {
      { ESP_KEY_METER_LAYOUT,   ESP_VT_U8,  KEY_RW },
      { ESP_KEY_METER_REL,      ESP_VT_U8,  KEY_RW },
      { ESP_KEY_METER_HOLD,     ESP_VT_U8,  KEY_RW },
@@ -82,15 +150,99 @@ index 8b39382..690b15d 100644
 +    { ESP_KEY_ACQ_MODE,       ESP_VT_U8,  KEY_RW },
 +    { ESP_KEY_ACQ_ACTIVE,     ESP_VT_U8,  KEY_RO },
 +    { ESP_KEY_OWN_FPGA,       ESP_VT_U8,  KEY_RO },
++    { ESP_KEY_WIFI_MODE,      ESP_VT_U8,  KEY_RW },
++    { ESP_KEY_WIFI_STATE,     ESP_VT_U8,  KEY_RW },
++    { ESP_KEY_WIFI_IP,        ESP_VT_U32, KEY_RW },
++    { ESP_KEY_WIFI_CLIENTS,   ESP_VT_U8,  KEY_RW },
++    { ESP_KEY_WIFI_BATT,      ESP_VT_U8,  KEY_RW },
 +#endif
  #if defined(ESP_COMM_TEST_KEYS) && ESP_COMM_TEST_KEYS
      /* Host test only (test_remote_proto.c): no f32 key is writable in this
       * firmware yet, and the f32 decode and its NaN/inf guard must stay
+@@ -1044,6 +1082,50 @@ static void handle_action(const esp_packet_t *pkt)
+     esp_comm_send_ack();
+ }
+ 
++#ifdef FEATURE_PCLINK
++static void handle_set_wifi_text(const esp_packet_t *pkt)
++{
++    if (pkt->payload_len < 2u) {
++        esp_comm_send_nak(ESP_ERR_BAD_LENGTH);
++        return;
++    }
++    uint8_t field_id = pkt->payload[0];
++    uint8_t str_len  = pkt->payload[1];
++    if (field_id != ESP_WIFI_TEXT_AP_PASS) {
++        esp_comm_send_nak(ESP_ERR_UNKNOWN_KEY);
++        return;
++    }
++    if (str_len > ESP_WIFI_TEXT_MAX_LEN) {
++        esp_comm_send_nak(ESP_ERR_BAD_ARG);
++        return;
++    }
++    if (pkt->payload_len != (uint16_t)(2u + str_len)) {
++        esp_comm_send_nak(ESP_ERR_BAD_LENGTH);
++        return;
++    }
++    char text[ESP_WIFI_TEXT_MAX_LEN + 1u];
++    for (uint8_t i = 0; i < str_len; i++) {
++        uint8_t c = pkt->payload[2u + i];
++        if (c < 0x20u || c > 0x7Eu) {
++            esp_comm_send_nak(ESP_ERR_BAD_ARG);
++            return;
++        }
++        text[i] = (char)c;
++    }
++    text[str_len] = '\0';
++    if (!wifi_text_handler) {
++        esp_comm_send_nak(ESP_ERR_UNSUPPORTED);
++        return;
++    }
++    esp_apply_result_t r = wifi_text_handler(field_id, text, str_len);
++    if (r != ESP_APPLY_OK) {
++        esp_comm_send_nak(apply_nak(r));
++        return;
++    }
++    esp_comm_send_ack();
++}
++#endif
++
+ /* ─── Command dispatcher ─── */
+ 
+ void esp_comm_process(const esp_packet_t *pkt)
+@@ -1063,6 +1145,9 @@ void esp_comm_process(const esp_packet_t *pkt)
+     case ESP_CMD_SET_MODE:          handle_set_mode(pkt); break;
+     case ESP_CMD_SET_PARAM:         handle_set_param(pkt); break;
+     case ESP_CMD_ACTION:            handle_action(pkt); break;
++#ifdef FEATURE_PCLINK
++    case ESP_CMD_SET_WIFI_TEXT:     handle_set_wifi_text(pkt); break;
++#endif
+ #if ESP_COMM_TRANSFER_STUBS
+     /* ESP32 co-processor staging. The flash writes are still TODO, so these
+      * are compiled only where that is understood (the legacy flow tests). */
 diff --git a/firmware/src/drivers/esp_comm.h b/firmware/src/drivers/esp_comm.h
-index 8cfb0d0..fc2d98e 100644
+index 8cfb0d0..3a7e101 100644
 --- a/firmware/src/drivers/esp_comm.h
 +++ b/firmware/src/drivers/esp_comm.h
-@@ -384,6 +384,10 @@ typedef esp_wave_result_t (*esp_wave_fn)(uint8_t channel_mask, esp_wave_snapshot
+@@ -46,6 +46,9 @@
+ #define ESP_CMD_SET_MODE        0x24    /* M6: u8 device_mode -> STATE after the switch */
+ #define ESP_CMD_SET_PARAM       0x2A    /* M6: u8 key, value -> STATE after the write */
+ #define ESP_CMD_ACTION          0x2B    /* M6: u8 action, u8 arg -> ACK */
++#define ESP_CMD_SET_WIFI_TEXT   0x2C    /* PCLINK: u8 field_id, u8 len, char[len] -> ACK */
++#define ESP_WIFI_TEXT_AP_PASS   1u
++#define ESP_WIFI_TEXT_MAX_LEN   63u
+ 
+ /* Responses: GD32 → ESP32 */
+ #define ESP_RSP_ACK             0x81    /* Command accepted */
+@@ -151,6 +154,7 @@ typedef void (*esp_status_fn)(esp_status_snapshot_t *out);
+ #define ESP_METER_FLAG_AC       0x02
+ #define ESP_METER_FLAG_AUTO     0x04
+ #define ESP_METER_FLAG_HOLD     0x08
++#define ESP_METER_FLAG_BEEP     0x10    /* Fast PC3 continuity buzzer active */
+ 
+ typedef struct {
+     uint32_t    update_count;
+@@ -384,6 +388,33 @@ typedef esp_wave_result_t (*esp_wave_fn)(uint8_t channel_mask, esp_wave_snapshot
                                           *        RUN/STOP is RUNNING's, not this key's */
  #define ESP_KEY_READOUT         0x52    /* u8     measurement strip preset (scope_strip_preset_t):
                                           *        0 basic 1 levels 2 timing */
@@ -98,9 +250,48 @@ index 8cfb0d0..fc2d98e 100644
 +#define ESP_KEY_ACQ_MODE        0x54    /* u8     fpga_acquire_t: 0 normal 1 peak 2 avg */
 +#define ESP_KEY_ACQ_ACTIVE      0x55    /* u8  RO fpga_acquire_t actually active in FPGA */
 +#define ESP_KEY_OWN_FPGA        0x56    /* u8  RO 1 if open-source ownfpga bitstream, 0 stock */
++
++/* External ESP32-S3 WiFi Bridge keys (FEATURE_PCLINK, RAM-only on 2C53T). */
++#define ESP_KEY_WIFI_MODE       0x60    /* u8     0 auto 1 ap 2 sta */
++#define ESP_KEY_WIFI_STATE      0x61    /* u8     0 off 1 ap 2 connecting 3 sta 4 ap_fallback 5 err */
++#define ESP_KEY_WIFI_IP         0x62    /* u32    IPv4 packed LE (a | b<<8 | c<<16 | d<<24), 0=none */
++#define ESP_KEY_WIFI_CLIENTS    0x63    /* u8     connected WebSocket phone clients (0..255) */
++#define ESP_KEY_WIFI_BATT       0x64    /* u8     ESP32 battery 0..100%, or 0xFF = USB/unknown */
++
++#define ESP_WIFI_MODE_AUTO        0u
++#define ESP_WIFI_MODE_AP          1u
++#define ESP_WIFI_MODE_STA         2u
++#define ESP_WIFI_MODE_COUNT       3u
++
++#define ESP_WIFI_ST_OFF           0u
++#define ESP_WIFI_ST_AP            1u
++#define ESP_WIFI_ST_CONNECTING    2u
++#define ESP_WIFI_ST_STA           3u
++#define ESP_WIFI_ST_AP_FALLBACK   4u
++#define ESP_WIFI_ST_ERROR         5u
++#define ESP_WIFI_ST_MAX           5u
++
++#define ESP_WIFI_BATT_UNKNOWN     0xFFu
++#define ESP_WIFI_HB_TIMEOUT_MS    12000u
  
  /* Actions (ACTION payload [u8 action][u8 arg]). */
  #define ESP_ACT_METER_RESET     0x01    /* clear min/max/avg; arg 0 */
+@@ -433,6 +464,7 @@ typedef enum {
+ typedef esp_apply_result_t (*esp_mode_fn)(uint8_t mode);
+ typedef esp_apply_result_t (*esp_param_fn)(uint8_t key, const esp_value_t *v);
+ typedef esp_apply_result_t (*esp_action_fn)(uint8_t action, uint8_t arg);
++typedef esp_apply_result_t (*esp_wifi_text_fn)(uint8_t field_id, const char *text, uint8_t len);
+ 
+ /* Inject a button press (id 1..16 = button_id_t). Return false if it could
+  * not be queued, so the host gets NAK instead of a false ACK. */
+@@ -543,6 +575,7 @@ void esp_comm_set_state_provider(esp_state_fn fn);
+ void esp_comm_set_mode_setter(esp_mode_fn fn);
+ void esp_comm_set_param_setter(esp_param_fn fn);
+ void esp_comm_set_action_handler(esp_action_fn fn);
++void esp_comm_set_wifi_text_handler(esp_wifi_text_fn fn);
+ 
+ /* True while a frame is being received (sync seen, checksum not yet). */
+ bool esp_comm_rx_in_frame(void);
 diff --git a/firmware/src/drivers/fpga.c b/firmware/src/drivers/fpga.c
 index 8ef235e..60c6720 100644
 --- a/firmware/src/drivers/fpga.c
@@ -187,7 +378,7 @@ index 53af47b..cdfb6bd 100644
  
  void    fpga_acq_rearm_set(bool on);
 diff --git a/firmware/src/drivers/usb_debug.c b/firmware/src/drivers/usb_debug.c
-index d6568d7..8b28a2b 100644
+index d6568d7..f47df99 100644
 --- a/firmware/src/drivers/usb_debug.c
 +++ b/firmware/src/drivers/usb_debug.c
 @@ -8974,7 +8974,13 @@ static const char shell_banner[] =
@@ -218,19 +409,65 @@ index d6568d7..8b28a2b 100644
          return ESP_METER_WRONG_MODE;
      if (!meter_data_snapshot(&r) || !r.valid)
          return ESP_METER_NOT_READY;
+@@ -9010,7 +9017,8 @@ static esp_meter_result_t remote_meter(esp_meter_snapshot_t *m)
+     m->flags = (uint8_t)((r.negative      ? ESP_METER_FLAG_NEGATIVE : 0) |
+                          (r.is_ac         ? ESP_METER_FLAG_AC       : 0) |
+                          (r.is_auto_range ? ESP_METER_FLAG_AUTO     : 0) |
+-                         (r.is_hold       ? ESP_METER_FLAG_HOLD     : 0));
++                         (r.is_hold       ? ESP_METER_FLAG_HOLD     : 0) |
++                         (continuity_buzzer_is_short() ? ESP_METER_FLAG_BEEP : 0));
+     m->submode      = r.submode;
+     m->unit_variant = r.unit_variant;
+     strncpy(m->unit, r.unit_suffix ? r.unit_suffix : "", sizeof(m->unit) - 1);
+@@ -9256,6 +9264,9 @@ static void vUsbDebugTask(void *pvParameters)
+     esp_comm_set_mode_setter(remote_set_mode);
+     esp_comm_set_param_setter(remote_set_param);
+     esp_comm_set_action_handler(remote_action);
++#ifdef FEATURE_PCLINK
++    esp_comm_set_wifi_text_handler(remote_set_wifi_text);
++#endif
+ 
+     for (;;) {
+         bool did_work = false;
 diff --git a/firmware/src/main.c b/firmware/src/main.c
-index 412c4f2..6edabc4 100644
+index 412c4f2..56a97c6 100644
 --- a/firmware/src/main.c
 +++ b/firmware/src/main.c
-@@ -108,6 +108,7 @@ volatile bool          ui_modal_active = false;
+@@ -108,6 +108,33 @@ volatile bool          ui_modal_active = false;
  volatile bool          math_enabled = false;
  volatile uint8_t       math_op = 0;        /* MATH_ADD */
  volatile bool          persist_enabled = false;
 +volatile bool          dual_dmm_enabled = false;
++#ifdef FEATURE_PCLINK
++volatile wifi_bridge_state_t wifi_bridge = {
++    .mode = 0,
++    .state = 0,
++    .ip_le = 0,
++    .clients = 0,
++    .batt_pct = 0xFF,
++    .last_hb_ms = 0,
++    .seen = false,
++};
++
++bool wifi_bridge_alive(uint32_t now_ms)
++{
++    if (!wifi_bridge.seen)
++        return false;
++    return (uint32_t)(now_ms - wifi_bridge.last_hb_ms) <= 12000u;
++}
++
++void wifi_bridge_step_mode(int dir)
++{
++    int m = (int)wifi_bridge.mode + dir;
++    if (m < 0) m = 2;
++    else if (m > 2) m = 0;
++    wifi_bridge.mode = (uint8_t)m;
++}
++#endif
  
  #define STARTUP_SETTINGS_ADDR     0x080FF800u
  #define STARTUP_SETTINGS_MAGIC    0x3243534Fu  /* "OSC2", little-endian */
-@@ -566,6 +567,11 @@ static void vDisplayTask(void *pvParameters)
+@@ -566,6 +593,11 @@ static void vDisplayTask(void *pvParameters)
               * measurement was taken with the far end switched off. Bench A/B/A
               * 2026-08-17: HIGH -> 276 bytes returned, LOW -> 0, HIGH -> 276. */
              fpga_set_meter_mux(current_mode == MODE_MULTIMETER);
@@ -242,8 +479,34 @@ index 412c4f2..6edabc4 100644
              if (current_mode == MODE_OSCILLOSCOPE) {
                  scope_entered_frame = frame;
                  ui_popup_overlay_cancel();    /* scope popups are the scope's own */
+@@ -890,19 +922,24 @@ static void vDisplayTask(void *pvParameters)
+             static uint32_t last_meter_update = 0xFFFFFFFFu;
+             static uint32_t last_meter_frame  = 0;
+             static uint8_t  last_meter_submode = 0xFFu;
++            static bool     last_meter_beep = false;
+             uint32_t uc = meter_reading.display_update_count;
+             bool auto_select_running = meter_autoselect_is_running();
+             bool submode_changed = (meter_submode != last_meter_submode);
++            bool beep_now = (meter_submode == 7) && continuity_buzzer_is_short();
++            bool beep_changed = (beep_now != last_meter_beep);
+             bool enough_time = (frame - last_meter_frame) >= 5;  /* 20Hz loop -> max 4Hz redraw */
+             bool periodic_due = meter_screen_needs_periodic_redraw() &&
+                                 ((frame - last_meter_frame) >= 20);
+             if (!auto_select_running &&
+-                (submode_changed || ((uc != last_meter_update) && enough_time) ||
++                (submode_changed || beep_changed ||
++                 ((uc != last_meter_update) && enough_time) ||
+                  periodic_due)) {
+                 draw_meter_screen();
+                 last_meter_update = meter_screen_last_reading_display_update;
+                 last_meter_frame  = frame;
+                 last_meter_submode = meter_submode;
++                last_meter_beep = beep_now;
+                 g_screen_painted = true;
+             }
+         }
 diff --git a/firmware/src/tasks/input_handler.c b/firmware/src/tasks/input_handler.c
-index b48329e..0c11cc1 100644
+index b48329e..1e8c44b 100644
 --- a/firmware/src/tasks/input_handler.c
 +++ b/firmware/src/tasks/input_handler.c
 @@ -103,11 +103,28 @@ void input_enter_mode(device_mode_t m)
@@ -287,8 +550,71 @@ index b48329e..0c11cc1 100644
      }
  }
  
+@@ -183,6 +205,12 @@ void input_handle_settings_ok(void)
+                 dfu_request_reboot();
+             }
+             break;
++#ifdef FEATURE_PCLINK
++        case 12: /* WiFi Bridge -- ESP32-S3 status and mode toggle */
++            settings_depth = 7;
++            settings_sub_selected = 0;
++            break;
++#endif
+         default:
+             break;
+         }
+@@ -195,6 +223,9 @@ void input_handle_settings_ok(void)
+         case 1: ss->ch1.bw_limit = false; break;
+         case 2: ss->ch2.bw_limit = false; break;
+         case 3: osc_settings_adjust(1); break;     /* Softkeys */
++#ifdef FEATURE_PCLINK
++        case 4: osc_settings_adjust(1); break;     /* Dual DMM */
++#endif
+         default: break;
+         }
+     } else if (settings_depth == 2) {
+@@ -239,6 +270,11 @@ void input_handle_settings_ok(void)
+     } else if (settings_depth == 6) {
+         /* Bode plot: OK = back to settings */
+         settings_depth = 0;
++#ifdef FEATURE_PCLINK
++    } else if (settings_depth == 7) {
++        /* WiFi Bridge: OK cycles Auto -> AP -> Local WiFi */
++        wifi_bridge_step_mode(+1);
++#endif
+     }
+ }
+ 
+@@ -1288,6 +1324,13 @@ uint8_t input_handle_button(button_id_t button, QueueHandle_t dq)
+             cmd = DCMD_DRAW_SETTINGS;
+             send_cmd(dq, cmd);
+         }
++#ifdef FEATURE_PCLINK
++        else if (current_mode == MODE_SETTINGS && settings_depth == 7) {
++            wifi_bridge_step_mode(-1);
++            cmd = DCMD_DRAW_SETTINGS;
++            send_cmd(dq, cmd);
++        }
++#endif
+         /* Cursor: switch active cursor */
+         else if (current_mode == MODE_OSCILLOSCOPE &&
+             ss->cursor.mode != CURSOR_OFF) {
+@@ -1365,6 +1408,13 @@ uint8_t input_handle_button(button_id_t button, QueueHandle_t dq)
+             cmd = DCMD_DRAW_SETTINGS;
+             send_cmd(dq, cmd);
+         }
++#ifdef FEATURE_PCLINK
++        else if (current_mode == MODE_SETTINGS && settings_depth == 7) {
++            wifi_bridge_step_mode(+1);
++            cmd = DCMD_DRAW_SETTINGS;
++            send_cmd(dq, cmd);
++        }
++#endif
+         /* Cursor: switch active cursor */
+         else if (current_mode == MODE_OSCILLOSCOPE &&
+             ss->cursor.mode != CURSOR_OFF) {
 diff --git a/firmware/src/tasks/remote_ops.c b/firmware/src/tasks/remote_ops.c
-index 8f577b0..74ff249 100644
+index 8f577b0..6cd1cba 100644
 --- a/firmware/src/tasks/remote_ops.c
 +++ b/firmware/src/tasks/remote_ops.c
 @@ -43,6 +43,9 @@
@@ -301,11 +627,60 @@ index 8f577b0..74ff249 100644
  #include "meter_autoselect.h"
  #include "settings_store.h"
  #include "at32f403a_407.h"
-@@ -230,12 +233,40 @@ void remote_state(esp_state_writer_t *w)
+@@ -56,15 +59,18 @@
+ #define REMOTE_RUN_CAP_MS   8000u
+ 
+ enum { OP_IDLE = 0, OP_PENDING, OP_RUNNING, OP_DONE };
+-enum { KIND_MODE = 1, KIND_PARAM, KIND_ACTION };
++enum { KIND_MODE = 1, KIND_PARAM, KIND_ACTION, KIND_WIFI_TEXT };
+ 
+ static struct {
+     volatile uint8_t   phase;
+     volatile uint8_t   orphaned;    /* submitter gave up while RUNNING */
+     uint8_t            kind;
+-    uint8_t            key;         /* mode / key / action */
++    uint8_t            key;         /* mode / key / action / text field_id */
+     uint8_t            arg;
+     esp_value_t        v;
++#ifdef FEATURE_PCLINK
++    char               text[ESP_WIFI_TEXT_MAX_LEN + 1u];
++#endif
+     esp_apply_result_t result;
+     TaskHandle_t       waiter;
+ } s_op;
+@@ -155,6 +161,26 @@ esp_apply_result_t remote_action(uint8_t action, uint8_t arg)
+     return submit(KIND_ACTION, action, arg, NULL);
+ }
+ 
++#ifdef FEATURE_PCLINK
++esp_apply_result_t remote_set_wifi_text(uint8_t field_id, const char *text, uint8_t len)
++{
++    if (field_id != ESP_WIFI_TEXT_AP_PASS || !text || len > ESP_WIFI_TEXT_MAX_LEN)
++        return ESP_APPLY_BAD_ARG;
++    /* Copy text into mailbox only when idle (checked again inside submit) */
++    uint8_t phase;
++    taskENTER_CRITICAL();
++    if (s_op.phase == OP_DONE && s_op.orphaned)
++        s_op.phase = OP_IDLE;
++    phase = s_op.phase;
++    taskEXIT_CRITICAL();
++    if (phase != OP_IDLE)
++        return ESP_APPLY_BUSY;
++    memcpy(s_op.text, text, len);
++    s_op.text[len] = '\0';
++    return submit(KIND_WIFI_TEXT, field_id, len, NULL);
++}
++#endif
++
+ /* ─── state snapshot (any task: reads only) ───────────────────────── */
+ 
+ static uint32_t round_u32(float v)
+@@ -230,12 +256,47 @@ void remote_state(esp_state_writer_t *w)
                                                     * SCOPE_CAL_COUNTS_PER_DIV * 1000.0f)
                                : 0);
          esp_state_put_int(w, (uint8_t)(base + ESP_KEY_CH_VDIV_TIER), (int32_t)tier);
 +#ifdef FEATURE_PCLINK
++        esp_state_put_int(w, (uint8_t)(base + ESP_KEY_CH_POSITION), (int32_t)fpga_vpos_get(c));
 +        if (scope_zero_from_page(c)) {
 +            esp_state_put_f32(w, (uint8_t)(base + ESP_KEY_CH_ZERO),
 +                              (float)(SCOPE_ZERO_RECORD + fpga_vpos_get(c)));
@@ -337,12 +712,32 @@ index 8f577b0..74ff249 100644
 +#else
 +        esp_state_put_int(w, ESP_KEY_OWN_FPGA,       0);
 +#endif
++        const bool wb_alive = wifi_bridge_alive(now_ms());
++        esp_state_put_int(w, ESP_KEY_WIFI_MODE,      (int32_t)wifi_bridge.mode);
++        esp_state_put_int(w, ESP_KEY_WIFI_STATE,     wb_alive ? (int32_t)wifi_bridge.state : (int32_t)ESP_WIFI_ST_OFF);
++        esp_state_put_int(w, ESP_KEY_WIFI_IP,        wb_alive ? (int32_t)wifi_bridge.ip_le : 0);
++        esp_state_put_int(w, ESP_KEY_WIFI_CLIENTS,   wb_alive ? (int32_t)wifi_bridge.clients : 0);
++        esp_state_put_int(w, ESP_KEY_WIFI_BATT,      wb_alive ? (int32_t)wifi_bridge.batt_pct : (int32_t)ESP_WIFI_BATT_UNKNOWN);
 +    }
 +#endif
  }
  
  /* ─── input-task side: what the buttons do, by value ──────────────── */
-@@ -474,7 +505,9 @@ static esp_apply_result_t apply_param(uint8_t key, const esp_value_t *v)
+@@ -361,6 +422,13 @@ static esp_apply_result_t apply_channel(uint8_t c, uint8_t off, int32_t i)
+         if (!fpga_apply_coupling(c, (uint8_t)i)) return ESP_APPLY_HW_REFUSED;
+         ch->coupling = (coupling_t)i;
+         return ESP_APPLY_OK;
++#ifdef FEATURE_PCLINK
++    case ESP_KEY_CH_POSITION:
++        if (!in_range(i, SCOPE_VPOS_MIN, SCOPE_VPOS_MAX)) return ESP_APPLY_BAD_ARG;
++        if (current_mode != MODE_OSCILLOSCOPE) return ESP_APPLY_WRONG_MODE;
++        if (!fpga_apply_vpos(c, (int)i)) return ESP_APPLY_HW_REFUSED;
++        return ESP_APPLY_OK;
++#endif
+     default:
+         return ESP_APPLY_UNKNOWN;           /* RO offsets never get here (esp_comm checks) */
+     }
+@@ -474,7 +542,9 @@ static esp_apply_result_t apply_param(uint8_t key, const esp_value_t *v)
      /* -- meter ------------------------------------------------------ */
      case ESP_KEY_METER_FUNCTION:
          if (!in_range(i, 0, METER_SUBMODE_COUNT - 1)) return ESP_APPLY_BAD_ARG;
@@ -353,7 +748,7 @@ index 8f577b0..74ff249 100644
          meter_function_select((uint8_t)i);
          return ESP_APPLY_OK;
      case ESP_KEY_METER_LAYOUT:
-@@ -484,16 +517,58 @@ static esp_apply_result_t apply_param(uint8_t key, const esp_value_t *v)
+@@ -484,16 +554,86 @@ static esp_apply_result_t apply_param(uint8_t key, const esp_value_t *v)
          return ESP_APPLY_OK;
      case ESP_KEY_METER_REL:
          if (!is_bool(i)) return ESP_APPLY_BAD_ARG;
@@ -409,12 +804,40 @@ index 8f577b0..74ff249 100644
 +        if (!in_range(i, 0, FPGA_ACQ_MODES - 1)) return ESP_APPLY_BAD_ARG;
 +        if (!fpga_acq_mode_set((fpga_acquire_t)i)) return ESP_APPLY_UNSUPPORTED;
 +        return ESP_APPLY_OK;
++    case ESP_KEY_WIFI_MODE:
++        if (!in_range(i, 0, (int32_t)ESP_WIFI_MODE_COUNT - 1)) return ESP_APPLY_BAD_ARG;
++        wifi_bridge.mode = (uint8_t)i;
++        return ESP_APPLY_OK;
++    case ESP_KEY_WIFI_STATE:
++        if (!in_range(i, 0, (int32_t)ESP_WIFI_ST_MAX)) return ESP_APPLY_BAD_ARG;
++        wifi_bridge.state = (uint8_t)i;
++        wifi_bridge.last_hb_ms = now_ms();
++        wifi_bridge.seen = true;
++        return ESP_APPLY_OK;
++    case ESP_KEY_WIFI_IP:
++        wifi_bridge.ip_le = (uint32_t)i;
++        wifi_bridge.last_hb_ms = now_ms();
++        wifi_bridge.seen = true;
++        return ESP_APPLY_OK;
++    case ESP_KEY_WIFI_CLIENTS:
++        if (!in_range(i, 0, 255)) return ESP_APPLY_BAD_ARG;
++        wifi_bridge.clients = (uint8_t)i;
++        wifi_bridge.last_hb_ms = now_ms();
++        wifi_bridge.seen = true;
++        return ESP_APPLY_OK;
++    case ESP_KEY_WIFI_BATT:
++        if (!((i >= 0 && i <= 100) || i == (int32_t)ESP_WIFI_BATT_UNKNOWN))
++            return ESP_APPLY_BAD_ARG;
++        wifi_bridge.batt_pct = (uint8_t)i;
++        wifi_bridge.last_hb_ms = now_ms();
++        wifi_bridge.seen = true;
++        return ESP_APPLY_OK;
 +#endif
 +
      default:
          return ESP_APPLY_UNKNOWN;
      }
-@@ -504,7 +579,9 @@ static esp_apply_result_t apply_action(uint8_t action, uint8_t arg)
+@@ -504,7 +644,9 @@ static esp_apply_result_t apply_action(uint8_t action, uint8_t arg)
      (void)arg;
      switch (action) {
      case ESP_ACT_METER_RESET:
@@ -425,6 +848,119 @@ index 8f577b0..74ff249 100644
          meter_reset_minmaxavg();
          return ESP_APPLY_OK;
      case ESP_ACT_SETTINGS_SAVE:
+@@ -533,16 +675,47 @@ void remote_ops_service(QueueHandle_t display_queue)
+     case KIND_MODE:   r = apply_mode(s_op.key); break;
+     case KIND_PARAM:  r = apply_param(s_op.key, &s_op.v); break;
+     case KIND_ACTION: r = apply_action(s_op.key, s_op.arg); break;
++#ifdef FEATURE_PCLINK
++    case KIND_WIFI_TEXT:
++        if (s_op.key == ESP_WIFI_TEXT_AP_PASS && s_op.arg <= ESP_WIFI_TEXT_MAX_LEN) {
++            memcpy((char *)wifi_bridge.ap_pass, s_op.text, s_op.arg);
++            wifi_bridge.ap_pass[s_op.arg] = '\0';
++            wifi_bridge.last_hb_ms = now_ms();
++            wifi_bridge.seen = true;
++            r = ESP_APPLY_OK;
++        } else {
++            r = ESP_APPLY_BAD_ARG;
++        }
++        break;
++#endif
+     default:          r = ESP_APPLY_UNKNOWN; break;
+     }
+ 
+     if (r == ESP_APPLY_OK) {
+         /* The same tail a button press gets: persistence, then a repaint
+-         * (the softkey bar and the strip read their labels at draw time). */
++         * (the softkey bar and the strip read their labels at draw time).
++         * WiFi bridge RAM keys skip flash persistence to avoid heartbeat wear
++         * and skip full-screen redraw while in oscilloscope mode. */
+         const uint32_t now = now_ms();
++#ifdef FEATURE_PCLINK
++        const bool is_wifi_key = (s_op.kind == KIND_WIFI_TEXT) ||
++                                 (s_op.kind == KIND_PARAM &&
++                                  s_op.key >= ESP_KEY_WIFI_MODE &&
++                                  s_op.key <= ESP_KEY_WIFI_BATT);
++        if (!is_wifi_key) {
++            settings_store_note_change(now);
++            (void)settings_store_service(now);
++            (void)xQueueSend(display_queue, &cmd, 0);
++        } else if (current_mode == MODE_SETTINGS && settings_depth == 7) {
++            /* Repaint only the WiFi Bridge settings page (no full black lcd_clear flicker) */
++            uint8_t scmd = DCMD_DRAW_SETTINGS;
++            (void)xQueueSend(display_queue, &scmd, 0);
++        }
++#else
+         settings_store_note_change(now);
+         (void)settings_store_service(now);
+         (void)xQueueSend(display_queue, &cmd, 0);
++#endif
+     }
+ 
+     taskENTER_CRITICAL();
+diff --git a/firmware/src/tasks/remote_ops.h b/firmware/src/tasks/remote_ops.h
+index be47394..f618055 100644
+--- a/firmware/src/tasks/remote_ops.h
++++ b/firmware/src/tasks/remote_ops.h
+@@ -29,6 +29,9 @@
+ esp_apply_result_t remote_set_mode(uint8_t mode);
+ esp_apply_result_t remote_set_param(uint8_t key, const esp_value_t *v);
+ esp_apply_result_t remote_action(uint8_t action, uint8_t arg);
++#ifdef FEATURE_PCLINK
++esp_apply_result_t remote_set_wifi_text(uint8_t field_id, const char *text, uint8_t len);
++#endif
+ /* Read-only snapshot of every key; safe from any task (reads only). */
+ void remote_state(esp_state_writer_t *w);
+ 
+diff --git a/firmware/src/ui/meter_ui.c b/firmware/src/ui/meter_ui.c
+index df59dbf..9a12ead 100644
+--- a/firmware/src/ui/meter_ui.c
++++ b/firmware/src/ui/meter_ui.c
+@@ -25,6 +25,7 @@
+ #include "theme.h"
+ #include "meter_data.h"
+ #include "meter_autoselect.h"
++#include "continuity_buzzer.h"
+ #include "softkey.h"
+ #include "fuse_table.h"
+ #include "fuse_model.h"
+@@ -435,6 +436,13 @@ static bool meter_continuity_short_active(const meter_reading_t *reading,
+ {
+     static uint8_t continuity_latch_frames;
+ 
++    /* Fast hardware PC3/EXINT3 path (~30 ms): match the buzzer immediately
++     * instead of waiting 0.5-1.5 s for the slow meter SoC UART frame. */
++    if (continuity_buzzer_is_short()) {
++        continuity_latch_frames = 4;
++        return true;
++    }
++
+     if (!has_live_reading) {
+         continuity_latch_frames = 0;
+         return false;
+@@ -1148,7 +1156,7 @@ static void draw_meter_big(const meter_mode_info_t *m, uint8_t mode,
+         char v[16];
+         fmt_float(v, sizeof v, meter_rel_reference, dec);
+         snprintf(sub, sizeof sub, "Relative to %s %s", v, unit);
+-    } else if (mode == 7 && live) {
++    } else if (mode == 7 && (live || continuity_buzzer_is_short())) {
+         snprintf(sub, sizeof sub, "%s  (beeps below %d Ohm)",
+                  meter_continuity_short_active(r, live, r->value) ? "SHORT" : "OPEN",
+                  (int)meter_continuity_threshold());
+@@ -1672,6 +1680,14 @@ void draw_meter_screen(void)
+         float abs_dv = display_val < 0 ? -display_val : display_val;
+         bar_pct = abs_dv / m->bar_max;
+         if (bar_pct > 1.0f) bar_pct = 1.0f;
++    } else if (mode == 7 && continuity_buzzer_is_short() &&
++               (!has_live_reading ||
++                reading.result_class == METER_RESULT_OVERLOAD ||
++                reading.result_class == METER_RESULT_BLANK ||
++                reading.result_class == METER_RESULT_NONE)) {
++        /* While the fast PC3 buzzer is already sounding and the slow meter SoC
++         * still reports OL/blank, show SHORT immediately on the green screen. */
++        value_str = "SHORT";
+     }
+ 
+     switch (meter_layout) {
 diff --git a/firmware/src/ui/scope_ui.c b/firmware/src/ui/scope_ui.c
 index 088ca9c..22c455e 100644
 --- a/firmware/src/ui/scope_ui.c
@@ -482,10 +1018,42 @@ index 088ca9c..22c455e 100644
  
  /* ═══════════════════════════════════════════════════════════════════
 diff --git a/firmware/src/ui/settings_ui.c b/firmware/src/ui/settings_ui.c
-index 6d42817..cdd2c15 100644
+index 6d42817..e5f31d6 100644
 --- a/firmware/src/ui/settings_ui.c
 +++ b/firmware/src/ui/settings_ui.c
-@@ -187,6 +187,10 @@ static void draw_settings_osc(void)
+@@ -18,6 +18,11 @@
+ #include "component_test.h"
+ #include "shared_mem.h"
+ #include "auto_off.h"
++#ifdef FEATURE_PCLINK
++#include "esp_comm.h"
++#include "FreeRTOS.h"
++#include "task.h"
++#endif
+ #include <stdio.h>
+ 
+ /* Top-level menu items */
+@@ -34,6 +39,9 @@ static const char *settings_items[SETTINGS_ITEM_COUNT] = {
+     "FPGA SPI Scanner",
+     "Firmware Update",
+     "Factory Reset",
++#ifdef FEATURE_PCLINK
++    "WiFi Bridge",
++#endif
+ };
+ 
+ /* Math / Persistence sub-menu items */
+@@ -154,6 +162,9 @@ static void draw_settings_top(void)
+         if (i == 7) value = startup_mode_name(startup_mode);
+         if (i == 8) value = ">";        /* About: has detail screen */
+         if (i == 10) value = "DFU";     /* Firmware Update: reboot to bootloader */
++#ifdef FEATURE_PCLINK
++        if (i == 12) value = ">";       /* WiFi Bridge: ESP32-S3 status & mode */
++#endif
+ 
+         draw_menu_item(i, scroll, settings_selected, settings_items[i], value, th);
+     }
+@@ -187,6 +198,10 @@ static void draw_settings_osc(void)
                     "CH2 20M Limit", "n/a", th);   /* no hardware path known (EXP-70) */
      draw_menu_item(3, scroll, settings_sub_selected,
                     "Softkeys", scope_bars_mode_name(), th);
@@ -496,21 +1064,188 @@ index 6d42817..cdd2c15 100644
  }
  
  /* ═══════════════════════════════════════════════════════════════════
+@@ -242,6 +257,103 @@ static void draw_settings_about(void)
+                             th->text_secondary, bg, &font_small);
+ }
+ 
++#ifdef FEATURE_PCLINK
++/* ═══════════════════════════════════════════════════════════════════
++ * External ESP32-S3 WiFi Bridge sub-menu (depth 7)
++ * ═══════════════════════════════════════════════════════════════════ */
++static void draw_settings_wifi(void)
++{
++    const theme_t *th = theme_get();
++    const uint16_t bg = th->background;
++    const uint32_t now = (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
++    const bool alive = wifi_bridge_alive(now);
++    static const char *const mode_labels[] = { "Auto", "AP Only", "Local WiFi" };
++    static const char *const state_labels[] = {
++        "Off", "AP Ready", "Connecting...", "STA Connected", "AP Fallback", "STA Error"
++    };
++
++    lcd_fill_rect(0, 16, LCD_WIDTH, LCD_HEIGHT - 32, bg);
++    draw_page_title("WiFi Bridge", th);
++
++    const uint8_t m = (wifi_bridge.mode < ESP_WIFI_MODE_COUNT) ? wifi_bridge.mode : 0;
++    draw_menu_item(0, 0, 0, "WiFi Mode", mode_labels[m], th);
++
++    uint16_t y = 74;
++    const uint8_t st = (alive && wifi_bridge.state <= ESP_WIFI_ST_MAX)
++                       ? wifi_bridge.state : ESP_WIFI_ST_OFF;
++    const char *st_str = alive ? state_labels[st] : "No ESP32 Bridge";
++    uint16_t st_col = !alive ? th->text_secondary
++                    : (st == ESP_WIFI_ST_ERROR) ? th->warning
++                    : (st == ESP_WIFI_ST_STA || st == ESP_WIFI_ST_AP || st == ESP_WIFI_ST_AP_FALLBACK)
++                      ? th->success : th->highlight;
++
++    font_draw_string(MENU_LEFT, y, "Status:", th->text_secondary, bg, &font_medium);
++    font_draw_string_right(MENU_LEFT + MENU_WIDTH - 4, y, st_str, st_col, bg, &font_medium);
++    y += 20;
++
++    char buf[48];
++    font_draw_string(MENU_LEFT, y, "URL:", th->text_secondary, bg, &font_medium);
++    if (alive && wifi_bridge.ip_le != 0u) {
++        const uint32_t ip = wifi_bridge.ip_le;
++        snprintf(buf, sizeof(buf), "http://%u.%u.%u.%u",
++                 (unsigned)(ip & 0xFFu), (unsigned)((ip >> 8) & 0xFFu),
++                 (unsigned)((ip >> 16) & 0xFFu), (unsigned)((ip >> 24) & 0xFFu));
++        font_draw_string_right(MENU_LEFT + MENU_WIDTH - 4, y, buf, th->highlight, bg, &font_medium);
++    } else {
++        font_draw_string_right(MENU_LEFT + MENU_WIDTH - 4, y, "--", th->text_secondary, bg, &font_medium);
++    }
++    y += 20;
++
++    font_draw_string(MENU_LEFT, y, "Clients:", th->text_secondary, bg, &font_medium);
++    if (alive)
++        snprintf(buf, sizeof(buf), "%u", (unsigned)wifi_bridge.clients);
++    else
++        snprintf(buf, sizeof(buf), "--");
++    font_draw_string_right(MENU_LEFT + MENU_WIDTH - 4, y, buf, th->text_primary, bg, &font_medium);
++    y += 20;
++
++    font_draw_string(MENU_LEFT, y, "ESP Batt:", th->text_secondary, bg, &font_medium);
++    uint16_t batt_col = th->text_secondary;
++    if (!alive) {
++        snprintf(buf, sizeof(buf), "--");
++    } else if (wifi_bridge.batt_pct <= 100u) {
++        snprintf(buf, sizeof(buf), "%u%%", (unsigned)wifi_bridge.batt_pct);
++        batt_col = (wifi_bridge.batt_pct <= 15u) ? th->warning
++                 : (wifi_bridge.batt_pct <= 30u) ? 0xFE00 : th->success;
++    } else {
++        snprintf(buf, sizeof(buf), "USB");
++        batt_col = th->ch2;
++    }
++    font_draw_string_right(MENU_LEFT + MENU_WIDTH - 4, y, buf, batt_col, bg, &font_medium);
++    y += 24;
++
++    const bool ap_mode = alive && (st == ESP_WIFI_ST_AP || st == ESP_WIFI_ST_AP_FALLBACK);
++    if (ap_mode) {
++        font_draw_string_center(LCD_WIDTH / 2, y, "AP: OpenScope-2C53T", th->ch2, bg, &font_small);
++        y += 15;
++        char pw_copy[40];
++        size_t n = 0;
++        while (n < 36u && wifi_bridge.ap_pass[n] != '\0') {
++            pw_copy[n] = wifi_bridge.ap_pass[n];
++            n++;
++        }
++        if (n == 36u && wifi_bridge.ap_pass[36] != '\0') {
++            pw_copy[33] = '.'; pw_copy[34] = '.'; pw_copy[35] = '.';
++            n = 36u;
++        }
++        pw_copy[n] = '\0';
++        snprintf(buf, sizeof(buf), "Pass: %s", n > 0 ? pw_copy : "--");
++        font_draw_string_center(LCD_WIDTH / 2, y, buf, th->highlight, bg, &font_small);
++        y += 19;
++    } else {
++        font_draw_string_center(LCD_WIDTH / 2, y + 6, "AP: OpenScope-2C53T", th->text_secondary, bg, &font_small);
++        y += 34;
++    }
++    font_draw_string_center(LCD_WIDTH / 2, y, "L/R or OK: Mode   MENU: Back",
++                            th->text_secondary, bg, &font_small);
++}
++#endif
++
+ /* ═══════════════════════════════════════════════════════════════════
+  * Public entry point — dispatches by depth
+  * ═══════════════════════════════════════════════════════════════════ */
+@@ -255,6 +367,9 @@ void draw_settings_screen(void)
+     case 4:  draw_component_test_screen();     break;
+     case 5:  draw_resistor_calc_screen();      break;
+     case 6:  draw_bode_screen();              break;
++#ifdef FEATURE_PCLINK
++    case 7:  draw_settings_wifi();             break;
++#endif
+     default: draw_settings_top();              break;
+     }
+ }
+diff --git a/firmware/src/ui/status_bar.c b/firmware/src/ui/status_bar.c
+index c9fbd33..5415d15 100644
+--- a/firmware/src/ui/status_bar.c
++++ b/firmware/src/ui/status_bar.c
+@@ -17,6 +17,11 @@
+ #include "battery.h"
+ #include "power.h"
+ #include "at32f403a_407.h"
++#ifdef FEATURE_PCLINK
++#include "esp_comm.h"
++#include "FreeRTOS.h"
++#include "task.h"
++#endif
+ #include <stdio.h>
+ 
+ /* Track whether status bar has been drawn once (first draw needs full clear) */
+@@ -180,6 +185,18 @@ void draw_status_bar(void)
+         const char *mode_names[] = { "SCOPE ", "METER ", "SIGGEN", "SETUP " };
+         font_draw_string(120, 2, mode_names[current_mode],
+                          th->success, th->status_bar_bg, &font_small);
++#ifdef FEATURE_PCLINK
++        {
++            const uint32_t now = (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
++            const bool wb = wifi_bridge_alive(now) &&
++                            (wifi_bridge.state == ESP_WIFI_ST_AP ||
++                             wifi_bridge.state == ESP_WIFI_ST_STA ||
++                             wifi_bridge.state == ESP_WIFI_ST_AP_FALLBACK);
++            font_draw_string_box(164, 2, 30, wb ? "WiFi" : "",
++                                 th->background, wb ? th->ch2 : th->status_bar_bg,
++                                 &font_small, FONT_ALIGN_CENTER);
++        }
++#endif
+     }
+ 
+     /* Battery status */
 diff --git a/firmware/src/ui/ui.h b/firmware/src/ui/ui.h
-index e87ba72..18b04d8 100644
+index e87ba72..e8a4d72 100644
 --- a/firmware/src/ui/ui.h
 +++ b/firmware/src/ui/ui.h
-@@ -125,9 +125,15 @@ extern volatile bool          ui_modal_active;
+@@ -125,9 +125,33 @@ extern volatile bool          ui_modal_active;
  extern volatile bool          math_enabled;
  extern volatile uint8_t       math_op;        /* math_op_t cast */
  extern volatile bool          persist_enabled;
 +extern volatile bool          dual_dmm_enabled; /* simultaneous isolated DMM in scope mode */
 +void dual_dmm_set(bool on);
- 
- #define SETTINGS_ITEM_COUNT     12
++
 +#ifdef FEATURE_PCLINK
++typedef struct {
++    uint8_t  mode;        /* ESP_WIFI_MODE_* */
++    uint8_t  state;       /* ESP_WIFI_ST_* */
++    uint32_t ip_le;       /* packed IPv4 LE, 0 = none */
++    uint8_t  clients;     /* connected WebSocket clients */
++    uint8_t  batt_pct;    /* 0..100 or 0xFF = USB/unknown */
++    uint32_t last_hb_ms;  /* FreeRTOS tick ms of last ESP32 status/heartbeat */
++    bool     seen;        /* true once ESP32 has reported status */
++    char     ap_pass[64]; /* current AP WPA2 password reported by ESP32 (RAM-only) */
++} wifi_bridge_state_t;
++
++extern volatile wifi_bridge_state_t wifi_bridge;
++bool wifi_bridge_alive(uint32_t now_ms);
++void wifi_bridge_step_mode(int dir);
++#endif
+ 
++#ifdef FEATURE_PCLINK
++#define SETTINGS_ITEM_COUNT     13
 +#define SETTINGS_OSC_ITEM_COUNT 5
 +#else
+ #define SETTINGS_ITEM_COUNT     12
  #define SETTINGS_OSC_ITEM_COUNT 4
 +#endif
  #define SETTINGS_ABOUT_LINES    5

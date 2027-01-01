@@ -108,6 +108,12 @@ KEY_SPECS: dict[int, tuple[str, str, bool]] = {
     0x54: ("acq_mode", VT_U8, True),
     0x55: ("acq_active", VT_U8, False),
     0x56: ("own_fpga", VT_U8, False),
+    # External ESP32-S3 WiFi Bridge (FEATURE_PCLINK)
+    0x60: ("wifi_mode", VT_U8, True),
+    0x61: ("wifi_state", VT_U8, True),
+    0x62: ("wifi_ip", VT_U32, True),
+    0x63: ("wifi_clients", VT_U8, True),
+    0x64: ("wifi_batt", VT_U8, True),
 }
 
 NAME_TO_KEY: dict[str, int] = {spec[0]: kid for kid, spec in KEY_SPECS.items()}
@@ -138,6 +144,16 @@ SIGGEN_WAVE_NAMES: list[str] = [
 ]
 
 ACQ_MODE_NAMES: list[str] = ["Normal", "Peak", "Average"]
+
+WIFI_MODE_NAMES: list[str] = ["Auto", "AP", "STA"]
+WIFI_STATE_NAMES: list[str] = [
+    "Off",
+    "AP Active",
+    "Connecting",
+    "STA Connected",
+    "AP Fallback",
+    "STA Error",
+]
 
 TRIG_MODE_NAMES: list[str] = ["Auto", "Normal", "Single"]
 TRIG_STATE_NAMES: list[str] = ["Auto", "Trig'd", "Wait", "Armed", "Done"]
