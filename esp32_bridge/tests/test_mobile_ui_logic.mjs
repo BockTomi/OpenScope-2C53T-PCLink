@@ -6,6 +6,10 @@ import {
   decideTabAction,
   updateMinMax,
   formatEspBattery,
+  createTrendState,
+  pushTrendPoint,
+  trendWindowStats,
+  computeSpectrumDb,
 } from '../web/logic.mjs';
 
 // 1. Hardware ADC rail thresholds (2C53T FPGA raw - 28 => 3..227)
@@ -76,6 +80,7 @@ assert.deepEqual(
   assert.equal(tr.min, 10.2);
   assert.equal(tr.max, 14.3);
   assert.ok(Math.abs(tr.delta - 4.1) < 1e-6);
+  assert.ok(Math.abs(tr.avg - ((12.6 + 10.2 + 14.3) / 3)) < 1e-6);
   assert.equal(tr.count, 3);
 }
 
@@ -83,5 +88,56 @@ assert.deepEqual(
 assert.equal(formatEspBattery(255, 0), 'USB');
 assert.equal(formatEspBattery(82, 3970), '82% (3.97V)');
 assert.equal(formatEspBattery(50, 0), '50%');
+
+// 6. Vrms + Duty cycle calculation
+{
+  // 50% square wave: 8 samples at +1V (160) and 8 samples at -1V (96)
+  const sq = new Uint8Array([160,160,160,160,160,160,160,160, 96,96,96,96,96,96,96,96]);
+  const r = scaleWaveform(sq, {
+    uvPerDiv: 1_000_000, countsPerDiv: 32, zeroCount: 128, probeMult: 1, headSkip: 0, sampleRateHz: 16000,
+  });
+  assert.ok(Math.abs(r.vrms - 1.0) < 1e-6, `expected 1.0 Vrms, got ${r.vrms}`);
+  assert.ok(Math.abs(r.dutyPct - 50.0) < 1e-6, `expected 50% duty, got ${r.dutyPct}`);
+}
+
+// 7. Gen tab stays passive (SigGen works in any 2C53T mode)
+assert.deepEqual(
+  decideTabAction({ currentHwMode: 0, dualDmm: false, targetTab: 'gen', isInitialLoad: false }),
+  { activeTab: 'gen', sendMode: null, showModeBanner: false },
+);
+
+// 8. DMM Trend buffer (time window, OL gaps, beep flags, unit-change reset)
+{
+  let tr = createTrendState(60000);
+  tr = pushTrendPoint(tr, { sub: 0, cls: 1, val: 12.6, unit: 'V', flags: 0 }, 1000);
+  tr = pushTrendPoint(tr, { sub: 0, cls: 1, val: 10.1, unit: 'V', flags: 0 }, 2000);
+  tr = pushTrendPoint(tr, { sub: 0, cls: 5, val: 999, unit: 'V', flags: 0x10 }, 3000); // OL + beep
+  assert.equal(tr.pts.length, 3);
+  assert.equal(tr.pts[2].v, null);
+  assert.equal(tr.pts[2].beep, true);
+  const st = trendWindowStats(tr.pts, 3000, 30000);
+  assert.equal(st.validCount, 2);
+  assert.ok(st.lo < 10.1 && st.hi > 12.6);
+
+  // Unit switch (V -> mV) resets trend so scales never mix
+  tr = pushTrendPoint(tr, { sub: 0, cls: 1, val: 450, unit: 'mV', flags: 0 }, 4000);
+  assert.equal(tr.pts.length, 1);
+  assert.equal(tr.unit, 'mV');
+}
+
+// 9. Radix-2 FFT spectrum peak detection (1 kHz sine @ 16 kHz sample rate)
+{
+  const N = 256;
+  const fs = 16000;
+  const sig = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    sig[i] = 1.0 * Math.sin((2 * Math.PI * 1000 * i) / fs);
+  }
+  const sp = computeSpectrumDb(sig, fs);
+  assert.equal(sp.n, 256);
+  assert.equal(sp.nyquistHz, 8000);
+  assert.ok(Math.abs(sp.peakHz - 1000) <= fs / N, `expected ~1000 Hz, got ${sp.peakHz}`);
+  assert.ok(sp.peakDb > -3 && sp.peakDb < 3, `expected ~0 dB peak, got ${sp.peakDb}`);
+}
 
 console.log('test_mobile_ui_logic: ALL PASS');

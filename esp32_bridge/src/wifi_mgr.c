@@ -42,6 +42,7 @@ typedef struct {
     uint32_t             ip_le;
     bool                 ap_active;
     bool                 sta_connected;
+    bool                 scanning;
     uint32_t             sta_start_ms;
     uint32_t             sta_last_retry_ms;
     bool                 apply_pending;
@@ -65,14 +66,17 @@ static uint32_t now_ms(void)
 static void notify_cb(bool from_local)
 {
     if (!s_w.status_cb) return;
+    char ap_pw[64];
     xSemaphoreTake(s_w.mutex, portMAX_DELAY);
     uint8_t m = s_w.cfg.mode;
     uint8_t st = s_w.state;
     uint32_t ip = s_w.ip_le;
     uint8_t bp = s_w.esp_batt_pct;
     uint16_t bm = s_w.esp_batt_mv;
+    strncpy(ap_pw, s_w.cfg.ap_pass, sizeof(ap_pw) - 1u);
+    ap_pw[sizeof(ap_pw) - 1u] = '\0';
     xSemaphoreGive(s_w.mutex);
-    s_w.status_cb(m, st, ip, bp, bm, from_local);
+    s_w.status_cb(m, st, ip, bp, bm, ap_pw, from_local);
 }
 
 static void nvs_load_cfg(wifi_cfg_t *cfg)
@@ -302,7 +306,12 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     (void)arg;
     if (base == WIFI_EVENT) {
         if (id == WIFI_EVENT_STA_START) {
-            (void)esp_wifi_connect();
+            xSemaphoreTake(s_w.mutex, portMAX_DELAY);
+            bool do_conn = !s_w.scanning && !s_w.ap_active;
+            xSemaphoreGive(s_w.mutex);
+            if (do_conn) {
+                (void)esp_wifi_connect();
+            }
         } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
             xSemaphoreTake(s_w.mutex, portMAX_DELAY);
             bool was_conn = s_w.sta_connected;
@@ -463,6 +472,15 @@ bool wifi_mgr_is_ap_active(void)
     return a;
 }
 
+void wifi_mgr_get_ap_pass(char *out, size_t cap)
+{
+    if (!out || cap == 0) return;
+    xSemaphoreTake(s_w.mutex, portMAX_DELAY);
+    strncpy(out, s_w.cfg.ap_pass, cap - 1u);
+    out[cap - 1u] = '\0';
+    xSemaphoreGive(s_w.mutex);
+}
+
 void wifi_mgr_set_mode(uint8_t mode, bool from_scope_menu)
 {
     if (mode > BRIDGE_WIFI_MODE_STA) return;
@@ -523,6 +541,10 @@ size_t wifi_mgr_scan_json(char *buf, size_t cap)
     if (!buf || cap < 16u) return 0;
 
     /* Temporarily enable APSTA if in AP-only mode so scanning does not disconnect the phone */
+    xSemaphoreTake(s_w.mutex, portMAX_DELAY);
+    s_w.scanning = true;
+    xSemaphoreGive(s_w.mutex);
+
     wifi_mode_t prev_mode = WIFI_MODE_NULL;
     esp_wifi_get_mode(&prev_mode);
     if (prev_mode == WIFI_MODE_AP) {
@@ -539,16 +561,17 @@ size_t wifi_mgr_scan_json(char *buf, size_t cap)
     if (err == ESP_OK) {
         if (esp_wifi_scan_get_ap_records(&count, recs) != ESP_OK) count = 0;
     } else {
+        ESP_LOGW(TAG, "esp_wifi_scan_start failed: %s", esp_err_to_name(err));
         count = 0;
     }
+    ESP_LOGI(TAG, "WiFi scan completed: %u APs found", (unsigned)count);
 
-    if (prev_mode == WIFI_MODE_AP) {
-        xSemaphoreTake(s_w.mutex, portMAX_DELAY);
-        bool keep_ap = s_w.ap_active && !s_w.apply_pending;
-        xSemaphoreGive(s_w.mutex);
-        if (keep_ap) {
-            (void)esp_wifi_set_mode(WIFI_MODE_AP);
-        }
+    xSemaphoreTake(s_w.mutex, portMAX_DELAY);
+    s_w.scanning = false;
+    bool keep_ap = (prev_mode == WIFI_MODE_AP) && s_w.ap_active && !s_w.apply_pending;
+    xSemaphoreGive(s_w.mutex);
+    if (keep_ap) {
+        (void)esp_wifi_set_mode(WIFI_MODE_AP);
     }
 
     size_t pos = (size_t)snprintf(buf, cap, "{\"networks\":[");

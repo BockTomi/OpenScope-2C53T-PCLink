@@ -309,7 +309,7 @@ def create_app(
             await lan_manager.stop()
             hub.stop()
 
-    app = FastAPI(title="OpenScope-2C53T PC-Link Cockpit", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="OpenScope-2C53T PC-Link Cockpit", version="0.4.0-rc1", lifespan=lifespan)
     lan_manager = LanShareManager(app=app, listen_port=listen_port, cli_bound_all=lan_enabled)
     app.state.hub = hub
     app.state.recorder = recorder
@@ -336,7 +336,7 @@ def create_app(
         is_local = _is_local_host(request.client.host if request.client else None)
         lst = lan_manager.status(is_local=is_local)
         return {
-            "version": "0.3.0",
+            "version": "0.4.0-rc1",
             "meter_submodes": METER_SUBMODE_NAMES,
             "siggen_waves": SIGGEN_WAVE_NAMES,
             "acq_modes": ACQ_MODE_NAMES,

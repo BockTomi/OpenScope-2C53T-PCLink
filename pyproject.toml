@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openscope-pclink"
-version = "0.3.0"
+version = "0.4.0rc1"
 description = "Cross-platform PC-Link Cockpit (Scope + Simultaneous Multimeter + SigGen + FFT + CAN/LIN/UART/I2C/SPI Decoders + Amplifier Benchmark) for FNIRSI 2C53T running OpenScope-2C53T."
 readme = "README.md"
 requires-python = ">=3.10"

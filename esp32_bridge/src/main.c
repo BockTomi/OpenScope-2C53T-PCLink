@@ -12,10 +12,10 @@ static const char *TAG = "main";
 
 static void on_wifi_status(uint8_t mode, uint8_t state, uint32_t ip_le,
                            uint8_t esp_batt_pct, uint16_t esp_batt_mv,
-                           bool from_local_change)
+                           const char *ap_pass, bool from_local_change)
 {
     scope_poller_notify_wifi(mode, state, ip_le, web_server_client_count(),
-                             esp_batt_pct, esp_batt_mv, from_local_change);
+                             esp_batt_pct, esp_batt_mv, ap_pass, from_local_change);
 }
 
 static void on_scope_mode_req(uint8_t new_wifi_mode)
@@ -51,12 +51,14 @@ void app_main(void)
     ESP_ERROR_CHECK(scope_poller_start(&pcfg));
     ESP_ERROR_CHECK(web_server_start(on_ws_clients));
 
-    /* Push initial WiFi & battery snapshot to scope poller */
+    /* Push initial WiFi, AP password & battery snapshot to scope poller */
     wifi_public_info_t info;
     wifi_mgr_get_public_info(&info);
+    char ap_pass[64];
+    wifi_mgr_get_ap_pass(ap_pass, sizeof(ap_pass));
     uint32_t ip_le = wifi_mgr_is_ap_active() ? 0x0104A8C0u : 0u;
     scope_poller_notify_wifi(info.mode, info.state, ip_le, 0,
-                             info.esp_batt_pct, info.esp_batt_mv, false);
+                             info.esp_batt_pct, info.esp_batt_mv, ap_pass, false);
 
     ESP_LOGI(TAG, "OpenScope-2C53T ESP32-S3 WiFi Bridge booted (AP: OpenScope-2C53T / 192.168.4.1)");
 }

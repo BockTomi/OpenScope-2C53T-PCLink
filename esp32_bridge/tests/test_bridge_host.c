@@ -236,6 +236,29 @@ static void test_wifi_cfg_validation_and_battery_curve(void)
     CHECK(bridge_lipo_mv_to_pct(3100) == 0, "3100 mV -> 0%");
     CHECK(bridge_lipo_mv_to_pct(3800) >= 45 && bridge_lipo_mv_to_pct(3800) <= 65, "3800 mV -> ~55%");
     CHECK(bridge_lipo_mv_to_pct(4200) == 100, "4200 mV -> 100%");
+
+    /* SET_WIFI_TEXT AP password encoder round-trip */
+    {
+        uint8_t wire[80];
+        size_t n = ech_encode_set_wifi_text(ECH_WIFI_TEXT_AP_PASS, "openscope", wire, sizeof(wire));
+        CHECK(n == 5u + 2u + 9u, "SET_WIFI_TEXT wire length is 16 B");
+        ech_decoder_t dec;
+        ech_frame_t f;
+        ech_decoder_init(&dec);
+        bool got = false;
+        for (size_t i = 0; i < n; i++) {
+            if (ech_decoder_feed(&dec, wire[i], &f)) got = true;
+        }
+        CHECK(got && f.cmd == ECH_CMD_SET_WIFI_TEXT && f.len == 11u &&
+              f.payload[0] == ECH_WIFI_TEXT_AP_PASS && f.payload[1] == 9u &&
+              memcmp(f.payload + 2, "openscope", 9) == 0,
+              "SET_WIFI_TEXT round-trip decoded cleanly");
+        char too_long[70];
+        memset(too_long, 'x', 64);
+        too_long[64] = '\0';
+        CHECK(ech_encode_set_wifi_text(ECH_WIFI_TEXT_AP_PASS, too_long, wire, sizeof(wire)) == 0,
+              "SET_WIFI_TEXT rejects >63 char password");
+    }
 }
 
 int main(void)

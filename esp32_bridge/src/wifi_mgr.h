@@ -26,11 +26,12 @@ typedef struct {
 
 typedef void (*wifi_mgr_status_cb_t)(uint8_t mode, uint8_t state, uint32_t ip_le,
                                      uint8_t esp_batt_pct, uint16_t esp_batt_mv,
-                                     bool from_local_change);
+                                     const char *ap_pass, bool from_local_change);
 
 esp_err_t wifi_mgr_start(wifi_mgr_status_cb_t cb);
 uint8_t   wifi_mgr_get_mode(void);
 bool      wifi_mgr_is_ap_active(void);
+void      wifi_mgr_get_ap_pass(char *out, size_t cap);
 void      wifi_mgr_set_mode(uint8_t mode, bool from_scope_menu);
 bool      wifi_mgr_apply_config(const wifi_cfg_update_t *req, char *err_buf, size_t err_cap);
 void      wifi_mgr_get_public_info(wifi_public_info_t *out);

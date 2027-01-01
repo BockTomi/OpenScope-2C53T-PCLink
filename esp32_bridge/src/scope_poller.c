@@ -12,6 +12,7 @@
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -48,10 +49,12 @@ typedef struct {
     uint32_t            wifi_ip;
     uint8_t             esp_batt_pct;
     uint16_t            esp_batt_mv;
+    char                wifi_ap_pass[64];
+    bool                ap_pass_dirty;
 
     uint32_t            last_frame_gen;
     uint8_t             wave_ws_buf[WAVE_WS_MAX_LEN];
-    char                json_buf[1200];
+    char                json_buf[1600];
 } poller_t;
 
 static poller_t s_p;
@@ -75,6 +78,9 @@ static void on_usb_conn(bool connected, void *ctx)
     s_p.usb_connected = connected;
     if (connected) {
         s_p.usb_just_connected = true;
+        xSemaphoreTake(s_p.snap_mutex, portMAX_DELAY);
+        s_p.ap_pass_dirty = true;
+        xSemaphoreGive(s_p.snap_mutex);
     } else {
         xSemaphoreTake(s_p.snap_mutex, portMAX_DELAY);
         bridge_sync_on_usb_disconnect(&s_p.sync);
@@ -196,20 +202,28 @@ size_t scope_poller_get_snapshot_json(char *buf, size_t cap)
         n = snprintf(
             buf + pos, cap - pos,
             "\"state\":{\"mode\":%u,\"running\":%u,\"tb\":%u,\"rate\":%lu,\"cpd\":%u,"
-            "\"trig_mode\":%u,\"trig_edge\":%u,\"trig_src\":%u,\"trig_lvl\":%d,\"trig_st\":%u,"
-            "\"grat\":%u,\"dual_dmm\":%u,\"acq\":%u,\"m_fn\":%u,\"m_rel\":%u,\"m_hold\":%u,"
-            "\"ch1\":{\"en\":%u,\"vd\":%u,\"cpl\":%u,\"prb\":%u,\"uv\":%lu,\"z\":%.2f},"
-            "\"ch2\":{\"en\":%u,\"vd\":%u,\"cpl\":%u,\"prb\":%u,\"uv\":%lu,\"z\":%.2f}},",
+            "\"trig_mode\":%u,\"trig_edge\":%u,\"trig_src\":%u,\"trig_lvl\":%d,\"trig_x\":%ld,\"trig_st\":%u,"
+            "\"grat\":%u,\"softtrig\":%u,\"persist\":%u,\"math\":%u,\"math_op\":%u,"
+            "\"view\":%u,\"readout\":%u,\"act_ch\":%u,\"dual_dmm\":%u,\"acq\":%u,\"acq_act\":%u,\"own_fpga\":%u,"
+            "\"m_fn\":%u,\"m_lay\":%u,\"m_rel\":%u,\"m_hold\":%u,"
+            "\"sg\":{\"on\":%u,\"w\":%u,\"f\":%.2f,\"fa\":%.2f,\"a\":%.2f,\"o\":%.2f,\"d\":%u},"
+            "\"ch1\":{\"en\":%u,\"vd\":%u,\"cpl\":%u,\"prb\":%u,\"uv\":%lu,\"pos\":%d,\"z\":%.2f},"
+            "\"ch2\":{\"en\":%u,\"vd\":%u,\"cpl\":%u,\"prb\":%u,\"uv\":%lu,\"pos\":%d,\"z\":%.2f}},",
             (unsigned)st.mode, (unsigned)st.running, (unsigned)st.timebase,
             (unsigned long)st.sample_rate, (unsigned)st.counts_per_div,
             (unsigned)st.trig_mode, (unsigned)st.trig_edge, (unsigned)st.trig_source,
-            (int)st.trig_level, (unsigned)st.trig_state,
-            (unsigned)st.graticule, (unsigned)st.dual_dmm, (unsigned)st.acq_mode,
-            (unsigned)st.meter_function, (unsigned)st.meter_rel, (unsigned)st.meter_hold,
+            (int)st.trig_level, (long)st.trig_x, (unsigned)st.trig_state,
+            (unsigned)st.graticule, (unsigned)st.softtrig, (unsigned)st.persist,
+            (unsigned)st.math, (unsigned)st.math_op,
+            (unsigned)st.view, (unsigned)st.readout, (unsigned)st.active_ch,
+            (unsigned)st.dual_dmm, (unsigned)st.acq_mode, (unsigned)st.acq_active, (unsigned)st.own_fpga,
+            (unsigned)st.meter_function, (unsigned)st.meter_layout, (unsigned)st.meter_rel, (unsigned)st.meter_hold,
+            (unsigned)st.sg_output, (unsigned)st.sg_wave, (double)st.sg_freq, (double)st.sg_freq_actual,
+            (double)st.sg_amp, (double)st.sg_offset, (unsigned)st.sg_duty,
             (unsigned)st.ch[0].enabled, (unsigned)st.ch[0].vdiv, (unsigned)st.ch[0].coupling,
-            (unsigned)st.ch[0].probe, (unsigned long)st.ch[0].uv_per_div, (double)st.ch[0].zero,
+            (unsigned)st.ch[0].probe, (unsigned long)st.ch[0].uv_per_div, (int)st.ch[0].pos, (double)st.ch[0].zero,
             (unsigned)st.ch[1].enabled, (unsigned)st.ch[1].vdiv, (unsigned)st.ch[1].coupling,
-            (unsigned)st.ch[1].probe, (unsigned long)st.ch[1].uv_per_div, (double)st.ch[1].zero);
+            (unsigned)st.ch[1].probe, (unsigned long)st.ch[1].uv_per_div, (int)st.ch[1].pos, (double)st.ch[1].zero);
     } else {
         n = snprintf(buf + pos, cap - pos, "\"state\":null,");
     }
@@ -217,11 +231,17 @@ size_t scope_poller_get_snapshot_json(char *buf, size_t cap)
     pos += (size_t)n;
 
     if (has_m) {
+        char val_str[32];
+        if (isfinite(mr.value)) {
+            snprintf(val_str, sizeof(val_str), "%.6g", (double)mr.value);
+        } else {
+            strcpy(val_str, "null");
+        }
         n = snprintf(
             buf + pos, cap - pos,
-            "\"meter\":{\"cnt\":%lu,\"val\":%.6g,\"cls\":%u,\"flags\":%u,"
+            "\"meter\":{\"cnt\":%lu,\"val\":%s,\"cls\":%u,\"flags\":%u,"
             "\"sub\":%u,\"unit\":\"%s\",\"disp\":\"%s\"}}",
-            (unsigned long)mr.update_count, (double)mr.value,
+            (unsigned long)mr.update_count, val_str,
             (unsigned)mr.result_class, (unsigned)mr.flags,
             (unsigned)mr.submode, m_unit, m_disp);
     } else {
@@ -265,18 +285,24 @@ static void emit_waveform_bin(const ech_waveform_t *wf, float zero_cnt, uint8_t 
 
 static void push_wifi_to_scope(bool push_mode, bool push_status)
 {
+    char ap_pw[64];
+    bool send_pw = false;
     xSemaphoreTake(s_p.snap_mutex, portMAX_DELAY);
     uint8_t mode = s_p.sync.local_mode;
     uint8_t st = s_p.sync.wifi_state;
     uint32_t ip = s_p.sync.wifi_ip;
     uint8_t cli = s_p.sync.wifi_clients;
     uint8_t batt = s_p.sync.wifi_batt;
+    strncpy(ap_pw, s_p.wifi_ap_pass, sizeof(ap_pw) - 1u);
+    ap_pw[sizeof(ap_pw) - 1u] = '\0';
+    send_pw = s_p.ap_pass_dirty && (ap_pw[0] != '\0');
     xSemaphoreGive(s_p.snap_mutex);
 
-    uint8_t wire[16];
+    uint8_t wire[80];
     size_t n;
     bool mode_ok = false;
     bool status_ok = false;
+    bool pw_handled = false;
     if (push_mode) {
         n = ech_encode_set_param_u8(ECH_KEY_WIFI_MODE, mode, wire, sizeof(wire));
         mode_ok = send_and_wait(wire, n, ECH_RSP_STATE, 300u, &s_p.rx_frame);
@@ -292,8 +318,18 @@ static void push_wifi_to_scope(bool push_mode, bool push_status)
                                  ECH_RSP_STATE, 300u, &s_p.rx_frame);
         status_ok = ok1 && ok2 && ok3 && ok4;
     }
+    if (send_pw) {
+        n = ech_encode_set_wifi_text(ECH_WIFI_TEXT_AP_PASS, ap_pw, wire, sizeof(wire));
+        s_p.rx_frame.cmd = 0;
+        bool ok_pw = send_and_wait(wire, n, ECH_RSP_ACK, 300u, &s_p.rx_frame);
+        /* Clear dirty on ACK or explicit NAK (older 2C53T FW without 0x2C); retry on USB timeout */
+        pw_handled = ok_pw || (s_p.rx_frame.cmd == ECH_RSP_NAK);
+    }
     xSemaphoreTake(s_p.snap_mutex, portMAX_DELAY);
     bridge_sync_mark_pushed(&s_p.sync, mode, mode_ok, status_ok, now_ms());
+    if (pw_handled && strcmp(s_p.wifi_ap_pass, ap_pw) == 0) {
+        s_p.ap_pass_dirty = false;
+    }
     xSemaphoreGive(s_p.snap_mutex);
 }
 
@@ -324,7 +360,11 @@ static bool poll_state_and_sync(void)
         ESP_LOGI(TAG, "2C53T LCD menu changed WiFi mode -> %u", act.new_mode);
         s_p.cfg.on_mode_req(act.new_mode);
     }
-    if (act.push_mode || act.push_status) {
+    bool pw_dirty = false;
+    xSemaphoreTake(s_p.snap_mutex, portMAX_DELAY);
+    pw_dirty = s_p.ap_pass_dirty && st.has_wifi_keys;
+    xSemaphoreGive(s_p.snap_mutex);
+    if (act.push_mode || act.push_status || pw_dirty) {
         push_wifi_to_scope(act.push_mode, act.push_status);
     }
     return true;
@@ -348,6 +388,9 @@ static void process_one_cmd(const scope_cmd_t *c)
         break;
     case SCOPE_CMD_SET_PARAM_I32:
         n = ech_encode_set_param_i32(c->key_or_id, c->ival, wire, sizeof(wire));
+        break;
+    case SCOPE_CMD_SET_PARAM_F32:
+        n = ech_encode_set_param_f32(c->key_or_id, c->fval, wire, sizeof(wire));
         break;
     case SCOPE_CMD_SET_MODE: {
         uint8_t m = (uint8_t)c->ival;
@@ -474,7 +517,7 @@ static void poller_task(void *arg)
         /* 3. STATE + two-way WiFi sync every 1s (or immediately when push pending) */
         bool push_soon = false;
         xSemaphoreTake(s_p.snap_mutex, portMAX_DELAY);
-        push_soon = s_p.sync.mode_push_pending || s_p.sync.status_push_pending;
+        push_soon = s_p.sync.mode_push_pending || s_p.sync.status_push_pending || s_p.ap_pass_dirty;
         xSemaphoreGive(s_p.snap_mutex);
 
         if (last_state_ms == 0 || push_soon || (uint32_t)(t - last_state_ms) >= 1000u) {
@@ -554,7 +597,8 @@ void scope_poller_set_ws_clients(uint8_t count)
 
 void scope_poller_notify_wifi(uint8_t mode, uint8_t state, uint32_t ip_le,
                               uint8_t clients, uint8_t esp_batt_pct,
-                              uint16_t esp_batt_mv, bool mode_changed_locally)
+                              uint16_t esp_batt_mv, const char *ap_pass,
+                              bool mode_changed_locally)
 {
     if (!s_p.snap_mutex) return;
     xSemaphoreTake(s_p.snap_mutex, portMAX_DELAY);
@@ -563,6 +607,11 @@ void scope_poller_notify_wifi(uint8_t mode, uint8_t state, uint32_t ip_le,
     s_p.wifi_ip = ip_le;
     s_p.esp_batt_pct = esp_batt_pct;
     s_p.esp_batt_mv = esp_batt_mv;
+    if (ap_pass && strncmp(s_p.wifi_ap_pass, ap_pass, sizeof(s_p.wifi_ap_pass) - 1u) != 0) {
+        strncpy(s_p.wifi_ap_pass, ap_pass, sizeof(s_p.wifi_ap_pass) - 1u);
+        s_p.wifi_ap_pass[sizeof(s_p.wifi_ap_pass) - 1u] = '\0';
+        s_p.ap_pass_dirty = true;
+    }
     if (mode_changed_locally) {
         bridge_sync_on_local_mode_change(&s_p.sync, mode);
     }

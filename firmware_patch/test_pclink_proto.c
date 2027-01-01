@@ -34,6 +34,16 @@ static void capture_block(const uint8_t *data, uint16_t len)
 static uint8_t last_key = 0;
 static esp_value_t last_val;
 static int state_drops = -1;
+static uint8_t last_text_field = 0;
+static char last_text_val[64];
+
+static esp_apply_result_t test_wifi_text_handler(uint8_t field_id, const char *text, uint8_t len)
+{
+    last_text_field = field_id;
+    memcpy(last_text_val, text, len);
+    last_text_val[len] = '\0';
+    return ESP_APPLY_OK;
+}
 
 static void test_state_provider(esp_state_writer_t *w)
 {
@@ -109,6 +119,7 @@ int main(void)
     esp_comm_set_block_writer(capture_block);
     esp_comm_set_state_provider(test_state_provider);
     esp_comm_set_param_setter(test_param_setter);
+    esp_comm_set_wifi_text_handler(test_wifi_text_handler);
 
     /* GET_STATE roundtrip with zero dropped keys */
     send_pkt(ESP_CMD_GET_STATE, NULL, 0);
@@ -148,6 +159,26 @@ int main(void)
     send_pkt(ESP_CMD_SET_PARAM, p_batt, sizeof(p_batt));
     CHECK(tx_buf[1] == ESP_RSP_STATE && last_key == ESP_KEY_WIFI_BATT && last_val.i == 0xFF, "SET_PARAM WIFI_BATT=0xFF");
 
+    /* SET_WIFI_TEXT: valid AP password, bad field, bad length, control byte */
+    {
+        uint8_t p_ok[2 + 9] = { ESP_WIFI_TEXT_AP_PASS, 9, 'm','y','p','a','s','s','1','2','3' };
+        send_pkt(ESP_CMD_SET_WIFI_TEXT, p_ok, sizeof(p_ok));
+        CHECK(tx_buf[1] == ESP_RSP_ACK && last_text_field == ESP_WIFI_TEXT_AP_PASS &&
+              strcmp(last_text_val, "mypass123") == 0, "SET_WIFI_TEXT AP_PASS accepted");
+
+        uint8_t p_bad_field[4] = { 99, 2, 'o', 'k' };
+        send_pkt(ESP_CMD_SET_WIFI_TEXT, p_bad_field, sizeof(p_bad_field));
+        CHECK(tx_buf[1] == ESP_RSP_NAK && tx_buf[4] == ESP_ERR_UNKNOWN_KEY, "SET_WIFI_TEXT unknown field rejected");
+
+        uint8_t p_bad_len[4] = { ESP_WIFI_TEXT_AP_PASS, 5, 'a', 'b' };
+        send_pkt(ESP_CMD_SET_WIFI_TEXT, p_bad_len, sizeof(p_bad_len));
+        CHECK(tx_buf[1] == ESP_RSP_NAK && tx_buf[4] == ESP_ERR_BAD_LENGTH, "SET_WIFI_TEXT mismatched len rejected");
+
+        uint8_t p_bad_chr[4] = { ESP_WIFI_TEXT_AP_PASS, 2, 'a', 0x0A };
+        send_pkt(ESP_CMD_SET_WIFI_TEXT, p_bad_chr, sizeof(p_bad_chr));
+        CHECK(tx_buf[1] == ESP_RSP_NAK && tx_buf[4] == ESP_ERR_BAD_ARG, "SET_WIFI_TEXT control char rejected");
+    }
+
     /* Review Focus #1: Full worst-case STATE payload headroom check (all keys + 0x60..0x64) */
     {
         uint8_t full_buf[ESP_STATE_MAX_LEN];
@@ -173,6 +204,8 @@ int main(void)
         esp_state_put_int(&w, ESP_KEY_TRIG_X, 125);
         esp_state_put_int(&w, 0x24, 1000000);
         esp_state_put_int(&w, 0x2C, 1000000);
+        esp_state_put_int(&w, 0x26, 16);
+        esp_state_put_int(&w, 0x2E, -16);
         esp_state_put_f32(&w, 0x27, 128.0f);
         esp_state_put_f32(&w, 0x2F, 128.0f);
         esp_state_put_f32(&w, ESP_KEY_SG_FREQ, 1000.0f);

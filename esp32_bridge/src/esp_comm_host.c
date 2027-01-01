@@ -93,6 +93,20 @@ size_t ech_encode_set_param_f32(uint8_t key, float val, uint8_t *out, size_t out
     return ech_encode_frame(ECH_CMD_SET_PARAM, pl, sizeof(pl), out, out_cap);
 }
 
+size_t ech_encode_set_wifi_text(uint8_t field_id, const char *text, uint8_t *out, size_t out_cap)
+{
+    if (!text) return 0;
+    size_t slen = strlen(text);
+    if (slen > ECH_WIFI_TEXT_MAX_LEN) return 0;
+    uint8_t pl[2u + ECH_WIFI_TEXT_MAX_LEN];
+    pl[0] = field_id;
+    pl[1] = (uint8_t)slen;
+    if (slen > 0) {
+        memcpy(pl + 2, text, slen);
+    }
+    return ech_encode_frame(ECH_CMD_SET_WIFI_TEXT, pl, (uint16_t)(2u + slen), out, out_cap);
+}
+
 void ech_decoder_init(ech_decoder_t *dec)
 {
     memset(dec, 0, sizeof(*dec));
@@ -189,6 +203,7 @@ bool ech_parse_state(const uint8_t *p, uint16_t len, ech_state_t *out)
     }
     memset(out, 0, sizeof(*out));
     out->counts_per_div = 32u;
+    out->trig_x = 125;
     out->ch[0].zero = 128.0f;
     out->ch[1].zero = 128.0f;
     out->wifi_batt = 0xFFu;
@@ -215,6 +230,7 @@ bool ech_parse_state(const uint8_t *p, uint16_t len, ech_state_t *out)
             else if (off == ECH_CH_OFF_COUPLING && vlen == 1u) out->ch[ch].coupling = v[0];
             else if (off == ECH_CH_OFF_PROBE && vlen == 1u) out->ch[ch].probe = v[0];
             else if (off == ECH_CH_OFF_UV_PER_DIV && vlen == 4u) out->ch[ch].uv_per_div = rd_u32_le(v);
+            else if (off == ECH_CH_OFF_POS && vlen == 2u) out->ch[ch].pos = rd_i16_le(v);
             else if (off == ECH_CH_OFF_ZERO && vlen == 4u) {
                 float fz = rd_f32_le(v);
                 if (isfinite(fz)) {
@@ -227,25 +243,40 @@ bool ech_parse_state(const uint8_t *p, uint16_t len, ech_state_t *out)
 
         switch (key) {
         case ECH_KEY_MODE:           if (vlen == 1u) out->mode = v[0]; break;
+        case ECH_KEY_MATH:           if (vlen == 1u) out->math = v[0]; break;
+        case ECH_KEY_MATH_OP:        if (vlen == 1u) out->math_op = v[0]; break;
+        case ECH_KEY_PERSIST:        if (vlen == 1u) out->persist = v[0]; break;
         case ECH_KEY_FRAME_GEN:      if (vlen == 4u) out->frame_gen = rd_u32_le(v); break;
         case ECH_KEY_TIMEBASE:       if (vlen == 1u) out->timebase = v[0]; break;
         case ECH_KEY_TIMEBASE_HW:    if (vlen == 1u) out->timebase_hw = v[0]; break;
         case ECH_KEY_SAMPLE_RATE:    if (vlen == 4u) out->sample_rate = rd_u32_le(v); break;
         case ECH_KEY_RUNNING:        if (vlen == 1u) out->running = v[0]; break;
+        case ECH_KEY_VIEW:           if (vlen == 1u) out->view = v[0]; break;
         case ECH_KEY_GRATICULE:      if (vlen == 1u) out->graticule = v[0]; break;
+        case ECH_KEY_SOFTTRIG:       if (vlen == 1u) out->softtrig = v[0]; break;
         case ECH_KEY_COUNTS_PER_DIV: if (vlen == 2u) out->counts_per_div = rd_u16_le(v); break;
         case ECH_KEY_TRIG_MODE:      if (vlen == 1u) out->trig_mode = v[0]; break;
         case ECH_KEY_TRIG_EDGE:      if (vlen == 1u) out->trig_edge = v[0]; break;
         case ECH_KEY_TRIG_SOURCE:    if (vlen == 1u) out->trig_source = v[0]; break;
         case ECH_KEY_TRIG_LEVEL:     if (vlen == 2u) out->trig_level = rd_i16_le(v); break;
+        case ECH_KEY_TRIG_X:         if (vlen == 4u) out->trig_x = (int32_t)rd_u32_le(v); break;
         case ECH_KEY_TRIG_STATE:     if (vlen == 1u) out->trig_state = v[0]; break;
+        case ECH_KEY_READOUT:        if (vlen == 1u) out->readout = v[0]; break;
         case ECH_KEY_ACTIVE_CH:      if (vlen == 1u) out->active_ch = v[0]; break;
         case ECH_KEY_METER_FUNCTION: if (vlen == 1u) out->meter_function = v[0]; break;
         case ECH_KEY_METER_LAYOUT:   if (vlen == 1u) out->meter_layout = v[0]; break;
         case ECH_KEY_METER_REL:      if (vlen == 1u) out->meter_rel = v[0]; break;
         case ECH_KEY_METER_HOLD:     if (vlen == 1u) out->meter_hold = v[0]; break;
+        case ECH_KEY_SG_WAVE:        if (vlen == 1u) out->sg_wave = v[0]; break;
+        case ECH_KEY_SG_FREQ:        if (vlen == 4u) { float f = rd_f32_le(v); if (isfinite(f)) out->sg_freq = f; } break;
+        case ECH_KEY_SG_AMP:         if (vlen == 4u) { float f = rd_f32_le(v); if (isfinite(f)) out->sg_amp = f; } break;
+        case ECH_KEY_SG_OFFSET:      if (vlen == 4u) { float f = rd_f32_le(v); if (isfinite(f)) out->sg_offset = f; } break;
+        case ECH_KEY_SG_DUTY:        if (vlen == 1u) out->sg_duty = v[0]; break;
+        case ECH_KEY_SG_OUTPUT:      if (vlen == 1u) out->sg_output = v[0]; break;
+        case ECH_KEY_SG_FREQ_ACTUAL: if (vlen == 4u) { float f = rd_f32_le(v); if (isfinite(f)) out->sg_freq_actual = f; } break;
         case ECH_KEY_DUAL_DMM:       if (vlen == 1u) out->dual_dmm = v[0]; break;
         case ECH_KEY_ACQ_MODE:       if (vlen == 1u) out->acq_mode = v[0]; break;
+        case ECH_KEY_ACQ_ACTIVE:     if (vlen == 1u) out->acq_active = v[0]; break;
         case ECH_KEY_OWN_FPGA:       if (vlen == 1u) out->own_fpga = v[0]; break;
         case ECH_KEY_WIFI_MODE:      if (vlen == 1u) { out->wifi_mode = v[0]; out->has_wifi_keys = true; } break;
         case ECH_KEY_WIFI_STATE:     if (vlen == 1u) { out->wifi_state = v[0]; out->has_wifi_keys = true; } break;

@@ -11,10 +11,12 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
+#include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static const char *TAG = "web_srv";
 
@@ -39,6 +41,7 @@ static uint8_t count_clients_locked(void)
 static void add_ws_client(int fd)
 {
     uint8_t cnt = 0;
+    int evicted_fd = -1;
     xSemaphoreTake(s_cli_mux, portMAX_DELAY);
     for (int i = 0; i < MAX_WS_CLIENTS; i++) {
         if (s_ws_fds[i] == fd) {
@@ -57,11 +60,15 @@ static void add_ws_client(int fd)
         }
     }
     if (!placed) {
-        /* Evict oldest slot */
+        /* Evict oldest slot and close the stale socket outside the mutex */
+        evicted_fd = s_ws_fds[0];
         s_ws_fds[0] = fd;
     }
     cnt = count_clients_locked();
     xSemaphoreGive(s_cli_mux);
+    if (evicted_fd >= 0 && evicted_fd != fd && s_httpd) {
+        (void)httpd_sess_trigger_close(s_httpd, evicted_fd);
+    }
     if (s_on_clients) s_on_clients(cnt);
 }
 
@@ -169,13 +176,22 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
     httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+    httpd_resp_set_hdr(req, "Connection", "close");
     return httpd_resp_send(req, (const char *)WEB_INDEX_HTML_GZ, (ssize_t)sizeof(WEB_INDEX_HTML_GZ));
+}
+
+static esp_err_t favicon_get_handler(httpd_req_t *req)
+{
+    httpd_resp_set_status(req, "204 No Content");
+    httpd_resp_set_hdr(req, "Connection", "close");
+    return httpd_resp_send(req, NULL, 0);
 }
 
 static esp_err_t captive_redirect_handler(httpd_req_t *req)
 {
     httpd_resp_set_status(req, "302 Found");
     httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/");
+    httpd_resp_set_hdr(req, "Connection", "close");
     return httpd_resp_send(req, NULL, 0);
 }
 
@@ -185,6 +201,7 @@ static esp_err_t http_404_handler(httpd_req_t *req, httpd_err_code_t err)
     if (wifi_mgr_is_ap_active()) {
         return captive_redirect_handler(req);
     }
+    httpd_resp_set_hdr(req, "Connection", "close");
     httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Not found");
     return ESP_OK;
 }
@@ -334,9 +351,18 @@ static void handle_ws_command(const char *txt)
             uint8_t key = (uint8_t)jk->valueint;
             c.key_or_id = key;
             c.ival = jv->valueint;
-            if (key == 0x1Cu) c.kind = SCOPE_CMD_SET_PARAM_I16;
+            c.fval = (float)jv->valuedouble;
+            if (key == 0x1Cu || key == 0x26u || key == 0x2Eu) c.kind = SCOPE_CMD_SET_PARAM_I16;
             else if (key == 0x1Du) c.kind = SCOPE_CMD_SET_PARAM_I32;
-            else c.kind = SCOPE_CMD_SET_PARAM_U8;
+            else if (key == 0x41u || key == 0x42u || key == 0x43u) {
+                if (!isfinite(c.fval)) {
+                    cJSON_Delete(root);
+                    return;
+                }
+                c.kind = SCOPE_CMD_SET_PARAM_F32;
+            } else {
+                c.kind = SCOPE_CMD_SET_PARAM_U8;
+            }
             valid = true;
         }
     } else if (strcmp(jcmd->valuestring, "set_mode") == 0) {
@@ -376,16 +402,19 @@ static esp_err_t ws_handler(httpd_req_t *req)
     if (req->method == HTTP_GET) {
         add_ws_client(fd);
         /* Immediately push current snapshot to newly connected phone */
-        char snap[1200];
-        size_t n = scope_poller_get_snapshot_json(snap, sizeof(snap));
-        if (n > 0) {
-            httpd_ws_frame_t pkt = {
-                .final = true,
-                .type = HTTPD_WS_TYPE_TEXT,
-                .payload = (uint8_t *)snap,
-                .len = n,
-            };
-            (void)httpd_ws_send_frame(req, &pkt);
+        char *snap = (char *)malloc(1600);
+        if (snap) {
+            size_t n = scope_poller_get_snapshot_json(snap, 1600);
+            if (n > 0) {
+                httpd_ws_frame_t pkt = {
+                    .final = true,
+                    .type = HTTPD_WS_TYPE_TEXT,
+                    .payload = (uint8_t *)snap,
+                    .len = n,
+                };
+                (void)httpd_ws_send_frame(req, &pkt);
+            }
+            free(snap);
         }
         return ESP_OK;
     }
@@ -424,6 +453,7 @@ static void on_sock_close(httpd_handle_t hd, int sockfd)
 {
     (void)hd;
     remove_ws_client(sockfd);
+    close(sockfd);
 }
 
 esp_err_t web_server_start(web_on_clients_cb_t on_clients)
@@ -435,10 +465,14 @@ esp_err_t web_server_start(web_on_clients_cb_t on_clients)
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.core_id = 0;
-    cfg.max_open_sockets = 7;
+    /* Keep max_open_sockets well below CONFIG_LWIP_MAX_SOCKETS (16) minus internal
+     * listen/ctrl/DNS sockets (~4) so lru_purge_enable always triggers before ENFILE. */
+    cfg.max_open_sockets = 10;
     cfg.lru_purge_enable = true;
+    cfg.recv_wait_timeout = 5;
+    cfg.send_wait_timeout = 5;
     cfg.max_uri_handlers = 12;
-    cfg.stack_size = 6144;
+    cfg.stack_size = 8192;
     cfg.close_fn = on_sock_close;
 
     esp_err_t err = httpd_start(&s_httpd, &cfg);
@@ -449,6 +483,7 @@ esp_err_t web_server_start(web_on_clients_cb_t on_clients)
 
     static const httpd_uri_t uris[] = {
         { .uri = "/",                    .method = HTTP_GET,  .handler = index_get_handler },
+        { .uri = "/favicon.ico",         .method = HTTP_GET,  .handler = favicon_get_handler },
         { .uri = "/api/wifi",            .method = HTTP_GET,  .handler = api_wifi_get_handler },
         { .uri = "/api/wifi",            .method = HTTP_POST, .handler = api_wifi_post_handler },
         { .uri = "/api/wifi/scan",       .method = HTTP_GET,  .handler = api_wifi_scan_handler },
