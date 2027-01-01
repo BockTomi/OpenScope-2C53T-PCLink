@@ -20,6 +20,7 @@
   <b><a href="#quick-start-windows-macos-linux">Install</a></b> ·
   <b><a href="#inside-the-interface--extra-scope-features">Interface &amp; Scope Extras</a></b> ·
   <b><a href="#probe-calibration--amplifier-benchmark">Probe Cal &amp; Amp Bench</a></b> ·
+  <b><a href="#esp32-s3-portable-wifi-bridge-laptop-free">ESP32-S3 WiFi Bridge</a></b> ·
   <b><a href="#flashing-the-firmware">Firmware Flash</a></b> ·
   <b><a href="#electrical-safety">Safety</a></b> ·
   <b><a href="firmware_patch/BUILD.md">Build from source</a></b>
@@ -183,6 +184,18 @@ Get-FileHash firmware_bin\openscope-2c53t-ownfpga-meter-pclink.bin -Algorithm SH
 > **First time switching to `ownfpga`?** After flashing completes, do **one full power-off cycle** (unplug USB → hold **POWER** until completely off → wait 3 seconds → plug back in) so the GW1N-2 FPGA SRAM clears and loads the new open-source bitstream cleanly.
 
 Want to build the firmware yourself from source? Check [`firmware_patch/BUILD.md`](firmware_patch/BUILD.md).
+
+---
+
+## ESP32-S3 Portable WiFi Bridge (Laptop-Free)
+
+For automotive diagnostics (e.g., cranking tests from the driver's seat while the 2C53T stays under the hood) or portable use without a laptop, plug an external **ESP32-S3-DevKitC-1** into the 2C53T USB-C port — zero soldering or enclosure modification required!
+
+- **Plug-and-play USB-C OTG Host:** connect the DevKitC-1 `USB` (OTG) port to the 2C53T USB-C port and power the `UART` port from a powerbank or 5 V USB charger.
+- **Hotspot + Local WiFi + `http://openscope.local` (mDNS):** toggle `Auto / AP Only / Local WiFi` directly from the 2C53T **`Settings → WiFi Bridge`** LCD menu, with live IP, client count, dynamic AP password display, and optional 1S Li-Po ESP32 battery `%`.
+- **Full Responsive Mobile, Landscape & Desktop WebUI:** live **Multimeter Timeline chart** (`30s / 1m / 3m`), `MIN/MAX/Δ` cranking hold, instant green **`SHORT`** continuity indicator, full **Oscilloscope** control (`Time / FFT / Split / Waterfall / XY`, `Fixed / Autofit`, hardware `Pos ▲/▼`), **Signal Generator (`Gen`)**, and **`☀` Screen Wake Lock**.
+
+Full wiring, optional `GPIO4` 1S Li-Po divider, and PlatformIO flashing guide: **[`esp32_bridge/README.md`](esp32_bridge/README.md)**.
 
 ---
 

@@ -20,6 +20,7 @@
   <b><a href="#telepítés-windows-macos-linux">Telepítés</a></b> ·
   <b><a href="#a-kezelőfelület-és-a-plusz-oszcilloszkóp-funkciók">Kezelőfelület &amp; Szkóp extrák</a></b> ·
   <b><a href="#fej-kalibrálás--erősítő-bemérés">Fej kal. &amp; Erősítő bemérés</a></b> ·
+  <b><a href="#esp32-s3-hordozható-wifi-híd-laptop-nélkül">ESP32-S3 WiFi-híd</a></b> ·
   <b><a href="#firmware-flashelés">Firmware frissítés</a></b> ·
   <b><a href="#elektromos-biztonság">Biztonság</a></b> ·
   <b><a href="firmware_patch/BUILD.md">Fordítás forrásból</a></b>
@@ -183,6 +184,18 @@ Get-FileHash firmware_bin\openscope-2c53t-ownfpga-meter-pclink.bin -Algorithm SH
 > **Most váltasz először `ownfpga` firmware-re?** Flashelés után csinálj **egy teljes áramtalanítást** (USB kihúz → **POWER** hosszan kikapcsol → 3 mp várakozás → visszadug), hogy a GW1N-2 FPGA SRAM kiürüljön és tisztán betöltse az új nyílt bitstreamet.
 
 Ha magad szeretnéd lefordítani forrásból, minden lépés le van írva itt: [`firmware_patch/BUILD.md`](firmware_patch/BUILD.md).
+
+---
+
+## ESP32-S3 Hordozható WiFi-híd (Laptop nélkül)
+
+Autószereléshez (pl. indítózás közbeni akkufeszültség-esés vagy jelmérés a vezetőülésből, miközben a 2C53T a motortérben marad) egy külső, forrasztásmentes **ESP32-S3-DevKitC-1** modullal laptop nélkül, közvetlenül telefonról vagy tabletről is használhatod a műszert!
+
+- **Plug-and-play USB-C OTG Host:** a DevKitC-1 `USB` (OTG) portját egyszerűen összedugod a 2C53T USB-C portjával, a `UART` portra pedig 5 V tápot (powerbank / autós töltő) adsz.
+- **Saját Hotspot + Helyi WiFi + `http://openscope.local` (mDNS):** `Auto / AP Only / Local WiFi` módok közvetlenül a 2C53T **`Settings → WiFi Bridge`** menüjéből kapcsolhatók (élő IP, kliensszám, dinamikus AP jelszó és opcionális 1S Li-Po ESP32 akku `%` kijelzéssel).
+- **Teljes reszponzív mobilos / fekvő / laptop WebUI:** élő **Multiméter idővonal grafikon** (`30s / 1m / 3m`), `MIN/MAX/Δ` indítózási tartás, azonnali zöld **`SHORT`** szakadásvizsgáló jelzés, teljes **Szkóp** vezérlés (`Time / FFT / Split / Waterfall / XY` + `Fixed / Autofit` + hardveres `Pos ▲/▼`), **Jelgenerátor (`Gen`)** és **`☀` kijelző ébren tartás**.
+
+Részletes bekötési, akku-osztó (`GPIO4`) és PlatformIO flashelési útmutató: **[`esp32_bridge/README.md`](esp32_bridge/README.md)**.
 
 ---
 
