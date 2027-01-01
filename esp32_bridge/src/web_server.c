@@ -466,8 +466,8 @@ esp_err_t web_server_start(web_on_clients_cb_t on_clients)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.core_id = 0;
     /* Keep max_open_sockets well below CONFIG_LWIP_MAX_SOCKETS (16) minus internal
-     * listen/ctrl/DNS sockets (~4) so lru_purge_enable always triggers before ENFILE. */
-    cfg.max_open_sockets = 10;
+     * listen/ctrl/DNS/mDNS sockets (~5) so lru_purge_enable always triggers before ENFILE. */
+    cfg.max_open_sockets = 9;
     cfg.lru_purge_enable = true;
     cfg.recv_wait_timeout = 5;
     cfg.send_wait_timeout = 5;

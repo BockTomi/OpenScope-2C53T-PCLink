@@ -7,6 +7,7 @@ idf_component_register(
         "scope_poller.c"
         "wifi_mgr.c"
         "captive_dns.c"
+        "mdns_responder.c"
         "web_server.c"
     INCLUDE_DIRS "."
 )

@@ -6,6 +6,7 @@
  */
 #include "esp_comm_host.h"
 #include "bridge_sync.h"
+#include "mdns_responder.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -258,6 +259,32 @@ static void test_wifi_cfg_validation_and_battery_curve(void)
         too_long[64] = '\0';
         CHECK(ech_encode_set_wifi_text(ECH_WIFI_TEXT_AP_PASS, too_long, wire, sizeof(wire)) == 0,
               "SET_WIFI_TEXT rejects >63 char password");
+    }
+
+    /* mDNS RFC 6762 query matching + A record builder */
+    {
+        const uint8_t q_hit[] = {
+            0x00,0x00, 0x00,0x00, 0x00,0x01, 0x00,0x00, 0x00,0x00, 0x00,0x00,
+            9,'O','p','e','n','S','c','o','p','e', 5,'L','O','C','A','L', 0,
+            0x00,0x01, 0x80,0x01
+        };
+        bool want_u = false;
+        CHECK(mdns_query_matches_host(q_hit, sizeof(q_hit), "openscope", &want_u) && want_u,
+              "mDNS matches OpenScope.LOCAL (case-insensitive + QU bit)");
+
+        const uint8_t q_other[] = {
+            0x00,0x00, 0x00,0x00, 0x00,0x01, 0x00,0x00, 0x00,0x00, 0x00,0x00,
+            5,'o','t','h','e','r', 5,'l','o','c','a','l', 0,
+            0x00,0x01, 0x00,0x01
+        };
+        CHECK(!mdns_query_matches_host(q_other, sizeof(q_other), "openscope", &want_u),
+              "mDNS ignores unrelated .local host");
+
+        uint8_t resp[128];
+        size_t rn = mdns_build_a_response("openscope", 0xC300A8C0u /* 192.168.0.195 */, resp, sizeof(resp));
+        CHECK(rn == 12u + 17u + 14u && resp[2] == 0x84u && resp[7] == 1u &&
+              resp[rn - 4] == 192 && resp[rn - 3] == 168 && resp[rn - 2] == 0 && resp[rn - 1] == 195,
+              "mDNS builds valid RFC 6762 A response for 192.168.0.195");
     }
 }
 

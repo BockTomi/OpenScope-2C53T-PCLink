@@ -1,4 +1,5 @@
 #include "captive_dns.h"
+#include "mdns_responder.h"
 #include "scope_poller.h"
 #include "web_server.h"
 #include "wifi_mgr.h"
@@ -16,6 +17,7 @@ static void on_wifi_status(uint8_t mode, uint8_t state, uint32_t ip_le,
 {
     scope_poller_notify_wifi(mode, state, ip_le, web_server_client_count(),
                              esp_batt_pct, esp_batt_mv, ap_pass, from_local_change);
+    mdns_responder_set_ip(ip_le);
 }
 
 static void on_scope_mode_req(uint8_t new_wifi_mode)
@@ -40,6 +42,7 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
     ESP_ERROR_CHECK(captive_dns_start());
+    ESP_ERROR_CHECK(mdns_responder_start("openscope"));
     ESP_ERROR_CHECK(wifi_mgr_start(on_wifi_status));
 
     scope_poller_cfg_t pcfg = {
@@ -57,6 +60,7 @@ void app_main(void)
     char ap_pass[64];
     wifi_mgr_get_ap_pass(ap_pass, sizeof(ap_pass));
     uint32_t ip_le = wifi_mgr_is_ap_active() ? 0x0104A8C0u : 0u;
+    mdns_responder_set_ip(ip_le);
     scope_poller_notify_wifi(info.mode, info.state, ip_le, 0,
                              info.esp_batt_pct, info.esp_batt_mv, ap_pass, false);
 
